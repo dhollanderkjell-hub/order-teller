@@ -599,11 +599,18 @@ async function shareReport(){
     beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
     laatsteFoto:scan.lastPhoto||null,log:scan.log};
   const json=JSON.stringify(rep,null,1);
-  const files=[new File([json],'scan-rapport.json',{type:'application/json'})];
-  if(grab.width){const b=await new Promise(r=>grab.toBlob(r,'image/jpeg',.92));if(b)files.push(new File([b],'scan-beeld.jpg',{type:'image/jpeg'}));}
-  try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:'Scan-rapport'});return;}}catch(e){if(e&&e.name==='AbortError')return;}
-  files.forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();});
-  toast('Rapport gedownload');
+  // unieke naam per rapport, zodat de telefoon een vorig rapport niet als 'hetzelfde bestand' overslaat
+  const d=new Date(),st=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join('');
+  const files=[new File([json],'scan-rapport-'+st+'.json',{type:'application/json'})];
+  if(grab.width){const b=await new Promise(r=>grab.toBlob(r,'image/jpeg',.92));if(b)files.push(new File([b],'scan-beeld-'+st+'.jpg',{type:'image/jpeg'}));}
+  let copied=false;try{await navigator.clipboard.writeText(json);copied=true;}catch(e){}
+  try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:'Scan-rapport '+st});toast('Rapport gedeeld');return;}}catch(e){if(e&&e.name==='AbortError'){if(copied)toast('Rapport gekopieerd: plak het in de chat');return;}}
+  // downloaden: één voor één, met pauze (browsers blokkeren meerdere downloads tegelijk)
+  for(let i=0;i<files.length;i++){
+    const f=files[i],a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();
+    if(i<files.length-1)await new Promise(r=>setTimeout(r,1500));
+  }
+  toast('Rapport '+st+' gedownload'+(copied?' en gekopieerd':''));
 }
 $('scReport').onclick=shareReport;
 window.__ot={parseCode,addScan,handleResults,decode,loadZX,readPhoto,zonesFor,get scan(){return scan;},get cur(){return cur;}};
