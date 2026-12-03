@@ -119,6 +119,9 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
 .scanacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .scanacts .btn{background:#2f3237;border-color:#4a4e55;color:#fff}.scanacts .btn.main{background:var(--hi);color:var(--hiink)}
 .diag{font-size:11px;color:#8a8d92;margin-top:6px;text-align:center}
+.diagrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.diagrow .diag{margin:0;text-align:left}
+.mini{background:transparent;border:1px solid #4a4e55;border-radius:8px;color:#c9cbcf;font-size:12px;min-height:32px;padding:0 10px;white-space:nowrap}
+.zoombtn{position:absolute;right:12px;top:12px;background:rgb(0 0 0/.6);color:#fff;border:1px solid #fff6;border-radius:20px;min-height:44px;padding:0 16px;font-weight:600}
 </style>
 </head>
 <body>
@@ -187,14 +190,14 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
 <dialog id="dAsk"><h3 id="askT"></h3><p id="askP"></p><div class="acts" id="askActs"></div></dialog>
 <div id="vScan" hidden>
   <div class="top"><h3>Scannen</h3><span><b id="scCount">0</b> sloffen gescand</span></div>
-  <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="hint" id="scHint">Camera starten…</div></div>
+  <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="hint" id="scHint">Camera starten…</div><button class="zoombtn" id="scZoom" hidden>Zoom 1×</button></div>
   <div class="scanpanel">
     <ul class="feed" id="scFeed"></ul>
     <div class="scanacts">
       <label class="btn" style="display:grid;place-items:center">Foto (scherper)<input type="file" id="scPhoto" accept="image/*" capture="environment" hidden></label>
       <button class="btn main" id="scDone">Klaar</button>
     </div>
-    <div class="diag" id="scDiag"></div>
+    <div class="diagrow"><span class="diag" id="scDiag"></span><button class="mini" id="scReport">Rapport delen</button></div>
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -401,12 +404,12 @@ function loadZX(){
   if(window.ZXingWASM)return Promise.resolve();
   return zxLoad=zxLoad||new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=ZX_URL;sc.onload=ok;sc.onerror=()=>{zxLoad=null;no(new Error('De scanner kon niet laden. Controleer je internetverbinding.'));};document.head.appendChild(sc);});
 }
-const ZX_OPT={formats:['DataMatrix'],maxNumberOfSymbols:80,tryHarder:true,tryRotate:true,tryInvert:true,tryDownscale:true};
+const ZX_OPT={formats:['DataMatrix'],maxNumberOfSymbols:80,tryHarder:true,tryRotate:true,tryInvert:true,tryDownscale:false};
 async function decode(imgData){
   const res=await ZXingWASM.readBarcodes(imgData,ZX_OPT);
   return res.filter(r=>r.isValid&&r.text);
 }
-let scan={on:false,stream:null,timer:0,frames:0,ms:0,found:0,feed:[],busy:false};
+let scan={on:false,stream:null,timer:0,frames:0,ms:0,found:0,feed:[],busy:false,log:[],zoneHits:{},zoom:1};
 let audioCtx=null;
 function beep(ok){
   try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();
@@ -436,34 +439,72 @@ function drawMarks(marks,w,h){
   cx.lineWidth=Math.max(4,w/200);
   marks.forEach(m=>{const p=m.p;if(!p)return;cx.strokeStyle=m.col;cx.beginPath();cx.moveTo(p.topLeft.x,p.topLeft.y);cx.lineTo(p.topRight.x,p.topRight.y);cx.lineTo(p.bottomRight.x,p.bottomRight.y);cx.lineTo(p.bottomLeft.x,p.bottomLeft.y);cx.closePath();cx.stroke();});
 }
-function diag(extra){$('scDiag').textContent=(scan.res?'beeld '+scan.res+' · ':'')+(scan.frames?scan.frames+' beelden · '+Math.round(scan.ms/scan.frames)+' ms/beeld · ':'')+(extra||'');}
-const grab=document.createElement('canvas');
+function diag(extra){$('scDiag').textContent=(scan.res?'beeld '+scan.res+(scan.zoom>1?' zoom '+scan.zoom+'×':'')+' · ':'')+(scan.frames?scan.frames+' beelden · '+Math.round(scan.ms/scan.frames)+' ms/beeld · ':'')+(extra||'');}
+const grab=document.createElement('canvas'),work=document.createElement('canvas');
+/* Leest een stuk (sx,sy,sw,sh) van de bron, k keer vergroot. Kleine codes worden zo leesbaar.
+   Posities worden teruggerekend naar de bron. */
+async function decodeRegion(src,sx,sy,sw,sh,k){
+  const w=Math.round(sw*k),h=Math.round(sh*k);work.width=w;work.height=h;
+  const wx=work.getContext('2d',{willReadFrequently:true});wx.imageSmoothingEnabled=true;wx.imageSmoothingQuality='high';
+  wx.drawImage(src,sx,sy,sw,sh,0,0,w,h);
+  const res=await decode(wx.getImageData(0,0,w,h));
+  const m=pt=>({x:sx+pt.x/k,y:sy+pt.y/k});
+  res.forEach(r=>{const p=r.position;if(p)r.position={topLeft:m(p.topLeft),topRight:m(p.topRight),bottomRight:m(p.bottomRight),bottomLeft:m(p.bottomLeft)};});
+  return res;
+}
+/* Delen van het beeld: heel beeld + 4 overlappende kwarten (vergroot) */
+function zonesFor(W,H){
+  const ov=.18,z=[{n:'heel',sx:0,sy:0,sw:W,sh:H}];
+  for(let j=0;j<2;j++)for(let i=0;i<2;i++){const sw=W/2*(1+ov),sh=H/2*(1+ov);z.push({n:'deel'+(j*2+i+1),sx:i?W-sw:0,sy:j?H-sh:0,sw,sh});}
+  return z;
+}
+const zoomK=(sw,sh,target)=>Math.max(1,Math.min(2.5,target/Math.max(sw,sh)));
+function uniq(res){const s=new Set();return res.filter(r=>!s.has(r.text)&&s.add(r.text));}
+const LOGMAX=60;
+function logFrame(o){scan.log.push(o);if(scan.log.length>LOGMAX)scan.log.shift();}
 async function scanLoop(){
   if(!scan.on)return;
   const v=$('scVideo');
   if(v.readyState>=2&&v.videoWidth&&!scan.busy){
     scan.busy=true;
     try{
-      const w=v.videoWidth,h=v.videoHeight;grab.width=w;grab.height=h;
-      const gx=grab.getContext('2d',{willReadFrequently:true});gx.drawImage(v,0,0,w,h);
-      const t0=performance.now();const res=await decode(gx.getImageData(0,0,w,h));
-      scan.ms+=performance.now()-t0;scan.frames++;scan.res=w+'×'+h;
-      const {marks}=handleResults(res);drawMarks(marks,w,h);diag(res.length+' codes in beeld');
-    }catch(e){diag('fout: '+(e&&e.message||e));}
+      const W=v.videoWidth,H=v.videoHeight;grab.width=W;grab.height=H;
+      const gx=grab.getContext('2d',{willReadFrequently:true});gx.drawImage(v,0,0,W,H);
+      const zones=zonesFor(W,H),z=zones[scan.frames%zones.length];
+      const k=z.n==='heel'?1:zoomK(z.sw,z.sh,1800);
+      const t0=performance.now();const res=await decodeRegion(grab,z.sx,z.sy,z.sw,z.sh,k);const ms=performance.now()-t0;
+      scan.ms+=ms;scan.frames++;scan.res=W+'×'+H;scan.zoneHits[z.n]=(scan.zoneHits[z.n]||0)+res.length;
+      const {marks,nieuw}=handleResults(res);
+      logFrame({t:Math.round(performance.now()),W,H,zone:z.n,k:+k.toFixed(2),codes:res.length,nieuw,ms:Math.round(ms)});
+      if(res.length||!scan.markAge||++scan.markAge>4){drawMarks(marks,W,H);scan.markAge=res.length?1:0;}
+      diag(res.length+' codes ('+z.n+')');
+    }catch(e){diag('fout: '+(e&&e.message||e));logFrame({fout:String(e&&e.message||e)});}
     scan.busy=false;
   }
-  scan.timer=setTimeout(scanLoop,80);
+  scan.timer=setTimeout(scanLoop,40);
+}
+async function setZoom(z){
+  const t=scan.track;if(!t||!scan.caps||!scan.caps.zoom)return;
+  try{await t.applyConstraints({advanced:[{zoom:z}]});scan.zoom=z;$('scZoom').textContent='Zoom '+z+'×';}catch(e){logFrame({fout:'zoom '+e});}
 }
 async function openScan(){
-  scan.feed=[];$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.res='';
-  $('vScan').hidden=false;scCountUpdate();$('scHint').hidden=false;$('scHint').textContent='Camera starten…';diag('');
+  scan.feed=[];$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.res='';scan.log=[];scan.zoneHits={};scan.zoom=1;scan.caps=null;scan.settings=null;scan.track=null;
+  $('vScan').hidden=false;$('scZoom').hidden=true;scCountUpdate();$('scHint').hidden=false;$('scHint').textContent='Camera starten…';diag('');
   $('scBoxes').getContext('2d').clearRect(0,0,9999,9999);
   try{await loadZX();}catch(e){$('scHint').textContent=e.message;return;}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('scHint').textContent='Live camera werkt niet in deze browser. Gebruik de knop "Foto (scherper)".';return;}
   try{
-    scan.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    try{scan.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}}});}
+    catch(e1){if(e1&&e1.name==='NotAllowedError')throw e1;scan.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}});}
+    const t=scan.track=scan.stream.getVideoTracks()[0];
+    try{scan.caps=t.getCapabilities?t.getCapabilities():null;}catch(e){}
+    try{if(scan.caps&&scan.caps.focusMode&&scan.caps.focusMode.includes('continuous'))await t.applyConstraints({advanced:[{focusMode:'continuous'}]});}catch(e){}
+    try{scan.settings=t.getSettings?t.getSettings():null;}catch(e){}
+    if(scan.caps&&scan.caps.zoom&&scan.caps.zoom.max>=2){$('scZoom').hidden=false;$('scZoom').textContent='Zoom 1×';}
     const v=$('scVideo');v.srcObject=scan.stream;await v.play().catch(()=>{});
-    $('scHint').hidden=true;scan.on=true;scanLoop();
+    $('scHint').textContent='Houd de telefoon zo dicht dat je ongeveer 4 à 6 labels in beeld hebt.';
+    setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},3500);
+    scan.on=true;scanLoop();
   }catch(e){
     $('scHint').textContent=e&&e.name==='NotAllowedError'?'Geen toegang tot de camera. Sta de camera toe voor deze site (instellingen van je browser) en probeer opnieuw, of gebruik "Foto (scherper)".':'Camera kon niet starten ('+(e&&e.name||'fout')+'). Gebruik "Foto (scherper)".';
   }
@@ -476,6 +517,19 @@ function closeScan(){
 }
 $('btnScan').onclick=openScan;
 $('scDone').onclick=closeScan;
+$('scZoom').onclick=()=>{const mx=Math.min(scan.caps.zoom.max,4);const nx=scan.zoom>=mx?1:Math.min(mx,scan.zoom+1);setZoom(nx);};
+/* Foto: heel beeld + 4 vergrote delen */
+async function readPhoto(src,W,H,progress){
+  const zones=zonesFor(W,H);let all=[];const per={};
+  for(let i=0;i<zones.length;i++){
+    const z=zones[i];progress&&progress(i+1,zones.length);
+    const k=z.n==='heel'?1:zoomK(z.sw,z.sh,3100);
+    const t0=performance.now();const r=await decodeRegion(src,z.sx,z.sy,z.sw,z.sh,k);
+    per[z.n]={codes:r.length,k:+k.toFixed(2),ms:Math.round(performance.now()-t0)};all=all.concat(r);
+    await new Promise(r=>setTimeout(r,0));
+  }
+  return {res:uniq(all),per};
+}
 $('scPhoto').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   const wasOn=scan.on;scan.on=false;clearTimeout(scan.timer);
@@ -485,17 +539,35 @@ $('scPhoto').addEventListener('change',async e=>{
     const bmp=await createImageBitmap(f);const k=Math.min(1,4000/Math.max(bmp.width,bmp.height));
     const w=Math.round(bmp.width*k),h=Math.round(bmp.height*k);grab.width=w;grab.height=h;
     const gx=grab.getContext('2d',{willReadFrequently:true});gx.drawImage(bmp,0,0,w,h);
-    const t0=performance.now();const res=await decode(gx.getImageData(0,0,w,h));
+    const t0=performance.now();
+    const {res,per}=await readPhoto(grab,w,h,(i,n)=>{$('scHint').textContent='Foto lezen… '+i+'/'+n;});
     const {marks,nieuw}=handleResults(res);
     $('scVideo').srcObject=null;drawMarks(marks,w,h);
     const cx=$('scBoxes').getContext('2d');cx.globalCompositeOperation='destination-over';cx.drawImage(grab,0,0);cx.globalCompositeOperation='source-over';
     $('scHint').hidden=true;
     feedPush(nieuw?'ok':'', 'Foto: '+res.length+' codes gelezen, '+nieuw+' nieuw');
-    diag('foto '+w+'×'+h+' · '+Math.round(performance.now()-t0)+' ms · '+res.length+' codes');
+    const ms=Math.round(performance.now()-t0);
+    diag('foto '+bmp.width+'×'+bmp.height+' · '+ms+' ms · '+res.length+' codes');
+    scan.lastPhoto={orig:bmp.width+'×'+bmp.height,gelezen:w+'×'+h,ms,codes:res.length,nieuw,perDeel:per};
+    logFrame(Object.assign({foto:true},scan.lastPhoto));
     if(wasOn&&scan.stream){setTimeout(()=>{$('scVideo').srcObject=scan.stream;$('scVideo').play().catch(()=>{});scan.on=true;scanLoop();},2500);}
   }catch(x){$('scHint').textContent='Foto kon niet gelezen worden: '+(x&&x.message||x);}
 });
-window.__ot={parseCode,addScan,handleResults,decode,loadZX,get cur(){return cur;}};
+/* Diagnoserapport: echte gegevens + het laatste beeld, om te delen */
+async function shareReport(){
+  const rep={app:'ordertelling-test',tijd:new Date().toISOString(),browser:navigator.userAgent,scherm:innerWidth+'×'+innerHeight+' @'+devicePixelRatio,
+    camera:{instellingen:scan.settings,mogelijkheden:scan.caps&&{width:scan.caps.width,height:scan.caps.height,zoom:scan.caps.zoom,focusMode:scan.caps.focusMode},zoom:scan.zoom},
+    beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
+    laatsteFoto:scan.lastPhoto||null,log:scan.log};
+  const json=JSON.stringify(rep,null,1);
+  const files=[new File([json],'scan-rapport.json',{type:'application/json'})];
+  if(grab.width){const b=await new Promise(r=>grab.toBlob(r,'image/jpeg',.92));if(b)files.push(new File([b],'scan-beeld.jpg',{type:'image/jpeg'}));}
+  try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:'Scan-rapport'});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  files.forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();});
+  toast('Rapport gedownload');
+}
+$('scReport').onclick=shareReport;
+window.__ot={parseCode,addScan,handleResults,decode,loadZX,readPhoto,zonesFor,get scan(){return scan;},get cur(){return cur;}};
 
 /* ---------- opgeslagen tellingen ---------- */
 const fmtTime=ms=>new Date(ms).toLocaleString('nl-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
