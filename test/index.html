@@ -118,6 +118,10 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
 .feed li.ok{border-left:6px solid var(--hi)}.feed li.full{background:#4a4210}.feed li.bad{border-left:6px solid var(--warn)}
 .scanacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .scanacts .btn{background:#2f3237;border-color:#4a4e55;color:#fff}.scanacts .btn.main{background:var(--hi);color:var(--hiink)}
+.sesbadge{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgb(0 0 0/.65);border:2px solid var(--hi);border-radius:18px;padding:6px 18px;text-align:center;line-height:1;pointer-events:none}
+.sesbadge b{display:block;font:700 44px 'Barlow Condensed',sans-serif;color:var(--hi)}.sesbadge span{font-size:13px;color:#ddd}
+.sesbadge.pulse{animation:sespulse .35s}@keyframes sespulse{40%{transform:translateX(-50%) scale(1.25)}}
+#vScan .top .tot{font-size:15px;color:#c9cbcf}#vScan .top .tot b{font-size:20px}
 .diag{font-size:11px;color:#8a8d92;margin-top:6px;text-align:center}
 .diagrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.diagrow .diag{margin:0;text-align:left}
 .mini{background:transparent;border:1px solid #4a4e55;border-radius:8px;color:#c9cbcf;font-size:12px;min-height:32px;padding:0 10px;white-space:nowrap}
@@ -189,8 +193,8 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
 </dialog>
 <dialog id="dAsk"><h3 id="askT"></h3><p id="askP"></p><div class="acts" id="askActs"></div></dialog>
 <div id="vScan" hidden>
-  <div class="top"><h3>Scannen</h3><span><b id="scCount">0</b> sloffen gescand</span></div>
-  <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="hint" id="scHint">Camera starten…</div><button class="zoombtn" id="scZoom" hidden>Zoom 1×</button><button class="zoombtn" id="scCam" style="right:auto;left:12px" hidden>Camera</button></div>
+  <div class="top"><h3>Scannen</h3><span class="tot">totaal <b id="scCount">0</b></span></div>
+  <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="sesbadge" id="scSes"><b id="scSesN">0</b><span>deze scan</span></div><div class="hint" id="scHint">Camera starten…</div><button class="zoombtn" id="scZoom" hidden>Zoom 1×</button><button class="zoombtn" id="scCam" style="right:auto;left:12px" hidden>Camera</button></div>
   <div class="scanpanel">
     <ul class="feed" id="scFeed"></ul>
     <div class="scanacts">
@@ -416,7 +420,8 @@ function beep(ok){
     o.frequency.value=ok?1400:500;g.gain.value=.15;o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+(ok?.08:.2));}catch(e){}
   try{navigator.vibrate&&navigator.vibrate(ok?40:[60,40,60]);}catch(e){}
 }
-function scCountUpdate(){$('scCount').textContent=Object.keys(cur.scans||{}).length;}
+function scCountUpdate(pulse){$('scCount').textContent=Object.keys(cur.scans||{}).length;$('scSesN').textContent=scan.found||0;
+  if(pulse){const b=$('scSes');b.classList.remove('pulse');void b.offsetWidth;b.classList.add('pulse');}}
 function feedPush(cls,txt){scan.feed.unshift({cls,txt});scan.feed=scan.feed.slice(0,4);$('scFeed').innerHTML=scan.feed.map(f=>`<li class="${f.cls}">${esc(f.txt)}</li>`).join('');}
 function handleResults(res){
   let nieuw=0;const marks=[];
@@ -431,7 +436,7 @@ function handleResults(res){
     else{const row=a.row,full=row.sc===row.aantal,over=row.sc>row.aantal;
       feedPush(full?'full ok':'ok',(over?'⚠ te veel: ':full?'✔ ':'')+row.omschrijving+' — '+row.sc+'/'+row.aantal);beep(!over);}
   });
-  if(nieuw){scan.found+=nieuw;saveDraft();scCountUpdate();}
+  if(nieuw){scan.found+=nieuw;saveDraft();scCountUpdate(true);}
   return {marks,nieuw};
 }
 function drawMarks(marks,w,h){
