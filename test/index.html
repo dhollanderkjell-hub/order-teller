@@ -204,6 +204,11 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
     <div class="diagrow"><span class="diag" id="scDiag"></span><button class="mini" id="scReport">Rapport delen</button></div>
   </div>
 </div>
+<dialog id="dRep"><h3>Scan-rapport</h3>
+  <textarea id="repText" readonly style="width:100%;height:120px;font:12px monospace;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)"></textarea>
+  <p class="note" id="repStatus"></p>
+  <div class="acts"><button class="btn main" id="repCopy">Kopieer rapport (tekst)</button><button class="btn" id="repShareTxt">Deel rapport als tekst</button><button class="btn" id="repShareImg">Deel camerabeeld</button><button class="btn" id="repClose">Sluiten</button></div>
+</dialog>
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -598,26 +603,43 @@ $('scPhoto').addEventListener('change',async e=>{
   }catch(x){$('scHint').textContent='Foto kon niet gelezen worden: '+(x&&x.message||x);}
 });
 /* Diagnoserapport: echte gegevens + het laatste beeld, om te delen */
-async function shareReport(){
+let repFiles=[],repJson='';
+async function buildReport(){
   const rep={app:'ordertelling-test',tijd:new Date().toISOString(),browser:navigator.userAgent,scherm:innerWidth+'×'+innerHeight+' @'+devicePixelRatio,
     camera:{gekozen:scan.track&&scan.track.label,scherpstellen:scan.focusApplied,alleCameras:scan.cams||null,instellingen:scan.settings,mogelijkheden:scan.caps,zoom:scan.zoom},
-    beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
-    laatsteFoto:scan.lastPhoto||null,log:scan.log};
+    beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandDezeScan:scan.found,gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
+    laatsteFoto:scan.lastPhoto||null,log:scan.log.slice(-40)};
   const vv=$('scVideo');if(scan.on&&vv.videoWidth){grab.width=vv.videoWidth;grab.height=vv.videoHeight;grab.getContext('2d').drawImage(vv,0,0);}
-  const json=JSON.stringify(rep,null,1);
-  // unieke naam per rapport, zodat de telefoon een vorig rapport niet als 'hetzelfde bestand' overslaat
+  repJson=JSON.stringify(rep);
   const d=new Date(),st=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join('');
-  const files=[new File([json],'scan-rapport-'+st+'.json',{type:'application/json'})];
-  if(grab.width){const b=await new Promise(r=>grab.toBlob(r,'image/jpeg',.92));if(b)files.push(new File([b],'scan-beeld-'+st+'.jpg',{type:'image/jpeg'}));}
-  let copied=false;try{await navigator.clipboard.writeText(json);copied=true;}catch(e){}
-  try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:'Scan-rapport '+st});toast('Rapport gedeeld');return;}}catch(e){if(e&&e.name==='AbortError'){if(copied)toast('Rapport gekopieerd: plak het in de chat');return;}}
-  // downloaden: één voor één, met pauze (browsers blokkeren meerdere downloads tegelijk)
-  for(let i=0;i<files.length;i++){
-    const f=files[i],a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();
-    if(i<files.length-1)await new Promise(r=>setTimeout(r,1500));
-  }
-  toast('Rapport '+st+' gedownload'+(copied?' en gekopieerd':''));
+  repFiles=[new File([repJson],'scan-rapport-'+st+'.json',{type:'application/json'})];
+  if(grab.width){const bl=await new Promise(r=>grab.toBlob(r,'image/jpeg',.9));if(bl)repFiles.push(new File([bl],'scan-beeld-'+st+'.jpg',{type:'image/jpeg'}));}
 }
+function repStatus(t){$('repStatus').textContent=t;}
+async function shareReport(){
+  await buildReport();
+  $('repText').value=repJson;repStatus('Kies hieronder hoe je het rapport doorstuurt.');
+  $('dRep').showModal();
+}
+$('repCopy').onclick=async()=>{
+  let ok=false;try{await navigator.clipboard.writeText(repJson);ok=true;}catch(e){}
+  if(!ok){try{const t=$('repText');t.focus();t.select();t.setSelectionRange(0,t.value.length);ok=document.execCommand('copy');}catch(e){}}
+  repStatus(ok?'Gekopieerd. Ga naar de Claude-chat, druk lang in het tekstvak en kies Plakken.':'Kopiëren lukte niet automatisch. Druk lang op de tekst hierboven, kies "Alles selecteren" en dan "Kopiëren".');
+};
+$('repShareTxt').onclick=async()=>{
+  if(!navigator.share){repStatus('Delen wordt niet ondersteund in deze browser. Gebruik "Kopieer".');return;}
+  try{await navigator.share({title:'Scan-rapport',text:repJson});repStatus('Gedeeld.');}
+  catch(e){repStatus(e&&e.name==='AbortError'?'Delen geannuleerd.':'Delen lukte niet ('+(e&&e.name)+'). Gebruik "Kopieer".');}
+};
+$('repShareImg').onclick=async()=>{
+  const img=repFiles.filter(f=>f.type==='image/jpeg');
+  if(!img.length){repStatus('Geen camerabeeld beschikbaar.');return;}
+  try{if(navigator.canShare&&navigator.canShare({files:img})){await navigator.share({files:img,title:'Scan-beeld'});repStatus('Beeld gedeeld.');return;}}
+  catch(e){if(e&&e.name==='AbortError'){repStatus('Delen geannuleerd.');return;}}
+  const f=img[0],a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();
+  repStatus('Beeld gedownload als '+f.name+'.');
+};
+$('repClose').onclick=()=>$('dRep').close();
 $('scReport').onclick=shareReport;
 window.__ot={parseCode,addScan,handleResults,decode,loadZX,readPhoto,zonesFor,get scan(){return scan;},get cur(){return cur;}};
 
