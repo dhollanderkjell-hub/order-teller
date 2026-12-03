@@ -190,7 +190,7 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
 <dialog id="dAsk"><h3 id="askT"></h3><p id="askP"></p><div class="acts" id="askActs"></div></dialog>
 <div id="vScan" hidden>
   <div class="top"><h3>Scannen</h3><span><b id="scCount">0</b> sloffen gescand</span></div>
-  <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="hint" id="scHint">Camera starten…</div><button class="zoombtn" id="scZoom" hidden>Zoom 1×</button></div>
+  <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="hint" id="scHint">Camera starten…</div><button class="zoombtn" id="scZoom" hidden>Zoom 1×</button><button class="zoombtn" id="scCam" style="right:auto;left:12px" hidden>Camera</button></div>
   <div class="scanpanel">
     <ul class="feed" id="scFeed"></ul>
     <div class="scanacts">
@@ -409,7 +409,7 @@ async function decode(imgData){
   const res=await ZXingWASM.readBarcodes(imgData,ZX_OPT);
   return res.filter(r=>r.isValid&&r.text);
 }
-let scan={on:false,stream:null,timer:0,frames:0,ms:0,found:0,feed:[],busy:false,log:[],zoneHits:{},zoom:1};
+let scan={cams:null,focusApplied:'',on:false,stream:null,timer:0,frames:0,ms:0,found:0,feed:[],busy:false,log:[],zoneHits:{},zoom:1};
 let audioCtx=null;
 function beep(ok){
   try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();
@@ -487,23 +487,59 @@ async function setZoom(z){
   const t=scan.track;if(!t||!scan.caps||!scan.caps.zoom)return;
   try{await t.applyConstraints({advanced:[{zoom:z}]});scan.zoom=z;$('scZoom').textContent='Zoom '+z+'×';}catch(e){logFrame({fout:'zoom '+e});}
 }
+/* Camera kiezen: veel Android-toestellen hebben meerdere lenzen achteraan; een groothoeklens
+   heeft vaak geen autofocus. We testen elke achtercamera en kiezen er een die kan scherpstellen. */
+const isBack=d=>/back|achter|rear|environment|omgeving/i.test(d.label||'');
+function camInfo(track){let c={},s={};try{c=track.getCapabilities?track.getCapabilities():{};}catch(e){}try{s=track.getSettings?track.getSettings():{};}catch(e){}
+  return {label:track.label,deviceId:s.deviceId,focusModes:c.focusMode||[],focusDistance:c.focusDistance||null,zoom:c.zoom||null,maxW:c.width&&c.width.max,maxH:c.height&&c.height.max};}
+const camScore=i=>(i.focusModes.includes('continuous')?100:i.focusModes.includes('single-shot')?60:i.focusDistance?40:0)+(/\b0\b/.test(i.label)?5:0)+Math.min(9,((i.maxW||0)*(i.maxH||0))/2e6);
+async function probeCams(){
+  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+  let back=devs.filter(isBack);if(!back.length)back=devs;
+  const out=[];
+  for(const d of back){
+    try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:d.deviceId}}});const t=s.getVideoTracks()[0];
+      const i=camInfo(t);i.deviceId=d.deviceId;i.label=d.label||i.label;out.push(i);s.getTracks().forEach(x=>x.stop());}
+    catch(e){out.push({label:d.label,deviceId:d.deviceId,fout:e&&e.name,focusModes:[]});}
+  }
+  return out;
+}
+async function startStream(deviceId){
+  if(scan.stream){scan.stream.getTracks().forEach(t=>t.stop());scan.stream=null;}
+  const base=deviceId?{deviceId:{exact:deviceId}}:{facingMode:{ideal:'environment'}};
+  try{scan.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:Object.assign({width:{ideal:3840},height:{ideal:2160}},base)});}
+  catch(e1){if(e1&&e1.name==='NotAllowedError')throw e1;scan.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:base});}
+  const t=scan.track=scan.stream.getVideoTracks()[0];
+  try{scan.caps=t.getCapabilities?t.getCapabilities():null;}catch(e){scan.caps=null;}
+  const fm=(scan.caps&&scan.caps.focusMode)||[];scan.focusApplied='geen';
+  try{
+    if(fm.includes('continuous')){await t.applyConstraints({advanced:[{focusMode:'continuous'}]});scan.focusApplied='continuous';}
+    else if(fm.includes('single-shot')){await t.applyConstraints({advanced:[{focusMode:'single-shot'}]});scan.focusApplied='single-shot';}
+    else if(scan.caps&&scan.caps.focusDistance){const fd=scan.caps.focusDistance,want=Math.min(fd.max,Math.max(fd.min,0.3));
+      await t.applyConstraints({advanced:[{focusMode:'manual',focusDistance:want}]});scan.focusApplied='manual '+want;}
+  }catch(e){scan.focusApplied='fout: '+(e&&e.name);}
+  try{scan.settings=t.getSettings?t.getSettings():null;}catch(e){}
+  scan.zoom=1;$('scZoom').hidden=!(scan.caps&&scan.caps.zoom&&scan.caps.zoom.max>=2);$('scZoom').textContent='Zoom 1×';
+  const v=$('scVideo');v.srcObject=scan.stream;await v.play().catch(()=>{});
+  const idx=scan.cams?scan.cams.findIndex(c=>c.deviceId===(scan.settings&&scan.settings.deviceId)):-1;
+  $('scCam').hidden=!(scan.cams&&scan.cams.length>1);$('scCam').textContent='Camera '+(idx+1)+'/'+(scan.cams?scan.cams.length:1);
+  return scan.focusApplied;
+}
 async function openScan(){
   scan.feed=[];$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.res='';scan.log=[];scan.zoneHits={};scan.zoom=1;scan.caps=null;scan.settings=null;scan.track=null;
-  $('vScan').hidden=false;$('scZoom').hidden=true;scCountUpdate();$('scHint').hidden=false;$('scHint').textContent='Camera starten…';diag('');
+  $('vScan').hidden=false;$('scZoom').hidden=true;$('scCam').hidden=true;scCountUpdate();$('scHint').hidden=false;$('scHint').textContent='Camera starten…';diag('');
   $('scBoxes').getContext('2d').clearRect(0,0,9999,9999);
   try{await loadZX();}catch(e){$('scHint').textContent=e.message;return;}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('scHint').textContent='Live camera werkt niet in deze browser. Gebruik de knop "Foto (scherper)".';return;}
   try{
-    try{scan.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}}});}
-    catch(e1){if(e1&&e1.name==='NotAllowedError')throw e1;scan.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}});}
-    const t=scan.track=scan.stream.getVideoTracks()[0];
-    try{scan.caps=t.getCapabilities?t.getCapabilities():null;}catch(e){}
-    try{if(scan.caps&&scan.caps.focusMode&&scan.caps.focusMode.includes('continuous'))await t.applyConstraints({advanced:[{focusMode:'continuous'}]});}catch(e){}
-    try{scan.settings=t.getSettings?t.getSettings():null;}catch(e){}
-    if(scan.caps&&scan.caps.zoom&&scan.caps.zoom.max>=2){$('scZoom').hidden=false;$('scZoom').textContent='Zoom 1×';}
-    const v=$('scVideo');v.srcObject=scan.stream;await v.play().catch(()=>{});
-    $('scHint').textContent='Houd de telefoon zo dicht dat je ongeveer 4 à 6 labels in beeld hebt.';
-    setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},3500);
+    await startStream(null); // eerst toestemming vragen, daarna zijn de cameranamen zichtbaar
+    if(!scan.cams){$('scHint').textContent='Camera\'s testen…';scan.stream.getTracks().forEach(t=>t.stop());scan.stream=null;scan.cams=await probeCams();}
+    let id=ls.get('ot.cam',null);
+    if(!scan.cams.some(c=>c.deviceId===id)){const best=scan.cams.slice().sort((a,b)=>camScore(b)-camScore(a))[0];id=best&&best.deviceId;}
+    const f=await startStream(id);
+    if(f==='geen'||f.startsWith('fout'))$('scHint').textContent='Deze camera kan in de browser niet scherpstellen. Tik op "Camera" om een andere te proberen, of gebruik "Foto (scherper)".';
+    if(f==='geen'||f.startsWith('fout'))setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},7000);
+    else{$('scHint').textContent='Houd de telefoon zo dicht dat je ongeveer 4 à 6 labels in beeld hebt.';setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},3500);}
     scan.on=true;scanLoop();
   }catch(e){
     $('scHint').textContent=e&&e.name==='NotAllowedError'?'Geen toegang tot de camera. Sta de camera toe voor deze site (instellingen van je browser) en probeer opnieuw, of gebruik "Foto (scherper)".':'Camera kon niet starten ('+(e&&e.name||'fout')+'). Gebruik "Foto (scherper)".';
@@ -517,6 +553,9 @@ function closeScan(){
 }
 $('btnScan').onclick=openScan;
 $('scDone').onclick=closeScan;
+$('scCam').onclick=async()=>{if(!scan.cams||scan.cams.length<2)return;const cur0=scan.settings&&scan.settings.deviceId;let i=scan.cams.findIndex(c=>c.deviceId===cur0);
+  const nxt=scan.cams[(i+1)%scan.cams.length];ls.set('ot.cam',nxt.deviceId);const f=await startStream(nxt.deviceId);
+  $('scHint').hidden=false;$('scHint').textContent=(f==='geen'||f.startsWith('fout'))?'Deze camera stelt niet scherp. Probeer de volgende.':'Scherpstellen: '+f;setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},2500);};
 $('scZoom').onclick=()=>{const mx=Math.min(scan.caps.zoom.max,4);const nx=scan.zoom>=mx?1:Math.min(mx,scan.zoom+1);setZoom(nx);};
 /* Foto: heel beeld + 4 vergrote delen */
 async function readPhoto(src,W,H,progress){
@@ -556,7 +595,7 @@ $('scPhoto').addEventListener('change',async e=>{
 /* Diagnoserapport: echte gegevens + het laatste beeld, om te delen */
 async function shareReport(){
   const rep={app:'ordertelling-test',tijd:new Date().toISOString(),browser:navigator.userAgent,scherm:innerWidth+'×'+innerHeight+' @'+devicePixelRatio,
-    camera:{instellingen:scan.settings,mogelijkheden:scan.caps&&{width:scan.caps.width,height:scan.caps.height,zoom:scan.caps.zoom,focusMode:scan.caps.focusMode},zoom:scan.zoom},
+    camera:{gekozen:scan.track&&scan.track.label,scherpstellen:scan.focusApplied,alleCameras:scan.cams||null,instellingen:scan.settings,mogelijkheden:scan.caps,zoom:scan.zoom},
     beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
     laatsteFoto:scan.lastPhoto||null,log:scan.log};
   const json=JSON.stringify(rep,null,1);
