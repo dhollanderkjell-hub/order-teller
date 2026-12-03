@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ordertelling (test)</title>
+<meta name="theme-color" content="#22252a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Telling test">
+<link rel="manifest" href="../manifest.json">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: nuchter magazijngereedschap, groot en duidelijk, met één hand te bedienen
+   IDEA: de leverbon op het klembord, afgevinkt met een gele markeerstift
+   PICTURE: de telllijst zelf, met dikke bolletjes en een voortgangsbalk bovenaan
+   COLOUR and TYPE: grafiet kop, papierwit, markeergeel accent; Barlow Condensed cijfers + Barlow tekst
+   LAYOUT: één kolom tot 720px, vaste kop met voortgang, vaste knoppenbalk onderaan */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f3ef,#151618);--card:light-dark(#fff,#1f2124);--ink:light-dark(#17181a,#eeede8);
+--mut:light-dark(#62656b,#a3a6ab);--line:light-dark(#e2e0d9,#2f3237);--head:#22252a;--headink:#f4f3ef;
+--hi:#ffd60a;--hiink:#17181a;--ok:light-dark(#fff3b0,#3b3510);--warn:#e8590c;--warnbg:light-dark(#ffe8d9,#3a2213)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px}
+header{background:var(--head);color:var(--headink);position:sticky;top:0;z-index:5}
+header .wrap{padding-top:12px;padding-bottom:12px}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font:700 26px/1.05 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.2px}
+h2{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin:22px 0 10px}
+.sub{font-size:14px;color:#c9cbcf}
+.icon{background:transparent;border:1px solid #4a4e55;border-radius:10px;min-height:44px;padding:0 12px;color:var(--headink)}
+.bar{height:12px;border-radius:6px;background:#3a3e45;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--hi);transition:width .25s}
+.stats{display:flex;justify-content:space-between;font-size:14px;margin-top:6px;color:#e3e4e6}
+.stats b{font:700 18px "Barlow Condensed",sans-serif;color:var(--hi)}
+.drop{display:block;margin-top:18px;background:var(--card);border:2px dashed var(--line);border-radius:18px;padding:28px 18px;text-align:center}
+.drop strong{display:block;font:700 24px "Barlow Condensed",sans-serif;margin:10px 0 4px}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.drop:focus-within{border-color:var(--hi)}
+.btn{min-height:48px;border-radius:12px;border:0;padding:0 18px;font-weight:600;background:var(--card);border:1px solid var(--line)}
+.btn.main{background:var(--hi);color:var(--hiink);border-color:var(--hi)}
+.btn.danger{background:var(--warn);color:#fff;border-color:var(--warn)}
+.btn.wide{width:100%}
+.note{font-size:14px;color:var(--mut)}
+.saved{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.saved button{width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+.saved .t{font-weight:600}.saved .m{font-size:14px;color:var(--mut)}
+.saved .s{grid-row:span 2;align-self:center;font:700 18px "Barlow Condensed",sans-serif;white-space:nowrap}
+.tools{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+.tools input{flex:1 1 160px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:transparent;min-height:44px;padding:0 12px;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.list{list-style:none;margin:0 0 120px;padding:0;display:grid;gap:6px}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) auto 44px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;min-height:64px}
+.row>.tap{display:contents}
+.row .dot{width:52px;height:64px;display:grid;place-items:center;border:0;background:transparent}
+.dot span{width:30px;height:30px;border-radius:50%;border:3px solid var(--mut);display:grid;place-items:center;transition:transform .15s}
+.row.done{background:var(--ok);border-color:transparent}
+.row.done .dot span{background:var(--hi);border-color:var(--hi)}
+.row.done .dot span::after{content:"";width:10px;height:16px;border:solid var(--hiink);border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}
+.row.diff{background:var(--warnbg)}.row.diff .dot span{background:var(--warn);border-color:var(--warn)}
+.row.diff .dot span::after{content:"!";border:0;width:auto;height:auto;transform:none;color:#fff;font-weight:700}
+.row .txt{padding:10px 4px;border:0;background:transparent;text-align:left}
+.row .name{font-weight:600;font-size:17px;line-height:1.2;overflow-wrap:anywhere}
+.row .meta{font-size:13px;color:var(--mut);margin-top:2px}
+.row .meta em{font-style:normal;color:var(--warn);font-weight:600}
+.row .qty{padding:0 6px;text-align:right;border:0;background:transparent;white-space:nowrap}
+.qty b{display:block;font:700 30px/1 "Barlow Condensed",sans-serif}
+.qty small{font-size:13px;color:var(--mut)}
+.row .more{width:44px;height:64px;border:0;background:transparent;color:var(--mut);font-size:22px;border-left:1px solid var(--line)}
+.row.done .more{border-color:transparent}
+@media (prefers-reduced-motion:no-preference){.row.done .dot span{animation:pop .2s}}
+@keyframes pop{50%{transform:scale(1.2)}}
+.foot{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:5}
+.foot .wrap{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.empty{text-align:center;color:var(--mut);padding:30px 10px}
+dialog{border:0;border-radius:18px;padding:20px;width:min(440px,calc(100vw - 24px));background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.5)}
+dialog h3{font:700 22px "Barlow Condensed",sans-serif;margin:0 0 8px}
+dialog .acts{display:grid;gap:8px;margin-top:16px}
+.chk{display:flex;align-items:center;gap:12px;min-height:44px;border-bottom:1px solid var(--line)}
+.chk input{width:22px;height:22px;accent-color:#c9a800}
+.cols{max-height:52vh;overflow:auto}
+.step{display:grid;grid-template-columns:56px 1fr 56px;gap:8px;align-items:center;margin-top:10px}
+.step button{height:56px;font-size:26px}
+.step input{height:56px;text-align:center;font:700 30px "Barlow Condensed",sans-serif;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:40;font-weight:600;max-width:90vw}
+.err{background:var(--warnbg);border-radius:12px;padding:12px;margin-top:12px}
+[hidden]{display:none!important}
+.d2 .row{min-height:52px}.d2 .row .dot,.d2 .row .more{height:52px}.d2 .dot span{width:26px;height:26px}.d2 .row .name{font-size:16px}.d2 .qty b{font-size:26px}.d2 .row .txt{padding:6px 4px}.d2 .list{gap:5px}
+.d3 .row{min-height:42px;border-radius:10px}.d3 .row .dot{width:44px;height:42px}.d3 .row .more{height:42px;font-size:18px}.d3 .row{grid-template-columns:44px minmax(0,1fr) auto 44px}.d3 .dot span{width:22px;height:22px;border-width:2px}.d3 .row .name{font-size:15px}.d3 .row .meta{font-size:12px;margin-top:0}.d3 .qty b{display:inline;font-size:22px}.d3 .qty small{margin-left:3px}.d3 .row .txt{padding:4px 2px}.d3 .list{gap:4px}
+.d4 .row{min-height:34px;border-radius:8px;grid-template-columns:38px minmax(0,1fr) auto 40px}.d4 .row .dot{width:38px;height:34px}.d4 .row .more{width:40px;height:34px;font-size:16px}.d4 .dot span{width:18px;height:18px;border-width:2px}.d4 .row.done .dot span::after{width:6px;height:10px;border-width:0 2px 2px 0}.d4 .row .name{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.d4 .row .meta{display:none}.d4 .qty b{display:inline;font-size:19px}.d4 .qty small{margin-left:3px;font-size:12px}.d4 .row .txt{padding:2px}.d4 .list{gap:3px}
+.dens{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dens button[aria-pressed=true]{background:var(--hi);color:var(--hiink);border-color:var(--hi)}
+.alldone{background:var(--hi);color:var(--hiink);border-radius:14px;padding:12px 14px;font-weight:600;margin-bottom:8px}
+.scanbtn{margin-top:12px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px}
+.row .meta .sc{color:light-dark(#7a6400,#ffd60a);font-weight:600;font-style:normal}
+.extra{background:var(--warnbg);border-radius:14px;padding:10px 14px;margin-bottom:8px;font-size:14px}
+/* scanmodus */
+#vScan{position:fixed;inset:0;z-index:30;background:#000;color:#fff;display:flex;flex-direction:column}
+#vScan .top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#22252a}
+#vScan .top h3{margin:0;font:700 22px "Barlow Condensed",sans-serif}
+#vScan .top b{color:var(--hi);font:700 22px "Barlow Condensed",sans-serif}
+.cam{position:relative;flex:1;overflow:hidden;background:#111}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.cam .hint{position:absolute;left:0;right:0;top:40%;text-align:center;padding:0 20px;color:#ddd}
+.scanpanel{background:#1f2124;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.feed{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;min-height:84px;font-size:15px}
+.feed li{background:#2f3237;border-radius:8px;padding:5px 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.feed li.ok{border-left:6px solid var(--hi)}.feed li.full{background:#4a4210}.feed li.bad{border-left:6px solid var(--warn)}
+.scanacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scanacts .btn{background:#2f3237;border-color:#4a4e55;color:#fff}.scanacts .btn.main{background:var(--hi);color:var(--hiink)}
+.diag{font-size:11px;color:#8a8d92;margin-top:6px;text-align:center}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><div><h1 id="title">Ordertelling</h1><div class="sub" id="subtitle">Factuur uploaden en afvinken wat geleverd is</div></div>
+  <button class="icon" id="btnCols" aria-label="Kolommen kiezen">Kolommen</button></div>
+  <div id="prog" hidden><div class="bar"><i id="barFill"></i></div>
+  <div class="stats"><span><b id="stRows">0/0</b> regels</span><span><b id="stColli">0/0</b> colli</span></div></div>
+</div></header>
+
+<main class="wrap">
+  <section id="vHome">
+    <label class="drop" id="drop">
+      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="6" width="40" height="52" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 22h24M20 32h24M20 42h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="46" cy="46" r="11" fill="#ffd60a"/><path d="M41 46l4 4 7-8" fill="none" stroke="#17181a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <strong>Factuur kiezen (PDF)</strong>
+      <span class="note">Tik hier en kies de factuur op je telefoon</span>
+      <input type="file" id="file" accept="application/pdf,.pdf">
+    </label>
+    <div id="loadErr" class="err" hidden></div>
+    <div id="draftBox" hidden style="margin-top:12px"><button class="btn main wide" id="btnResume"></button></div>
+    <h2>Opgeslagen tellingen</h2>
+    <p class="note" id="savedNote">Laden…</p>
+    <ul class="saved" id="savedList"></ul>
+  </section>
+
+  <section id="vCount" hidden>
+    <button class="btn main wide scanbtn" id="btnScan"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/><path d="M13 7h4v2M7 15v2h2"/></svg>Scannen met camera</button>
+    <div class="tools">
+      <input type="search" id="q" placeholder="Zoeken op naam of code" aria-label="Zoeken">
+      <div class="seg" role="group" aria-label="Filter">
+        <button data-f="all" aria-pressed="true">Alles</button><button data-f="todo" aria-pressed="false">Te tellen</button><button data-f="done" aria-pressed="false">Geteld</button>
+      </div>
+      <button class="btn" id="btnView" aria-label="Weergave kiezen">Weergave</button>
+    </div>
+    <div class="alldone" id="allDone" hidden>Alles is geteld. Je kunt nu opslaan.</div>
+    <div class="extra" id="extraBox" hidden></div>
+    <ul class="list" id="list"></ul>
+  </section>
+
+  <section id="vSaved" hidden>
+    <div class="tools"><button class="btn" id="btnBack">← Terug</button><button class="btn main" id="btnShare">Delen (WhatsApp)</button><button class="btn" id="btnCopy">Kopieer</button><button class="btn" id="btnReopen">Verder tellen</button><button class="btn" id="btnDel">Verwijderen</button></div>
+    <ul class="list" id="savedRows"></ul>
+  </section>
+</main>
+
+<div class="foot" id="foot" hidden><div class="wrap">
+  <button class="btn" id="btnRestart">Opnieuw</button>
+  <button class="btn main" id="btnSave">Opslaan</button>
+</div></div>
+
+<dialog id="dCols"><h3>Welke kolommen wil je zien?</h3>
+  <p class="note">Je keuze wordt onthouden op dit toestel.</p>
+  <div class="cols" id="colList"></div>
+  <div class="acts"><button class="btn main" id="colsOk">Klaar</button><button class="btn" id="colsDef">Standaard herstellen</button></div>
+</dialog>
+<dialog id="dView"><h3>Hoeveel regels op je scherm?</h3>
+  <p class="note">Kleiner = meer regels tegelijk. Je keuze wordt onthouden op deze telefoon.</p>
+  <div class="dens" id="densList"><button class="btn" data-d="1">Groot</button><button class="btn" data-d="2">Normaal</button><button class="btn" data-d="3">Compact</button><button class="btn" data-d="4">Extra compact</button></div>
+  <div class="acts"><button class="btn main" id="viewOk">Klaar</button></div>
+</dialog>
+<dialog id="dDiff"><h3 id="diffTitle">Ander aantal geteld</h3>
+  <p class="note" id="diffSub"></p>
+  <div class="step"><button class="btn" id="dMin" aria-label="Eén minder">−</button><input id="dVal" type="number" inputmode="numeric" min="0"><button class="btn" id="dPlus" aria-label="Eén meer">+</button></div>
+  <div class="acts"><button class="btn main" id="diffOk">Bewaar dit aantal</button><button class="btn" id="diffClear">Vinkje en afwijking wissen</button><button class="btn" id="diffCancel">Annuleren</button></div>
+</dialog>
+<dialog id="dAsk"><h3 id="askT"></h3><p id="askP"></p><div class="acts" id="askActs"></div></dialog>
+<div id="vScan" hidden>
+  <div class="top"><h3>Scannen</h3><span><b id="scCount">0</b> sloffen gescand</span></div>
+  <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="hint" id="scHint">Camera starten…</div></div>
+  <div class="scanpanel">
+    <ul class="feed" id="scFeed"></ul>
+    <div class="scanacts">
+      <label class="btn" style="display:grid;place-items:center">Foto (scherper)<input type="file" id="scPhoto" accept="image/*" capture="environment" hidden></label>
+      <button class="btn main" id="scDone">Klaar</button>
+    </div>
+    <div class="diag" id="scDiag"></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+{
+/* ---------- factuur lezen ---------- */
+function buildLines(pages){
+  const out=[];
+  pages.forEach((items,pi)=>{
+    const rows=[];
+    items.filter(i=>i.str!=='').sort((a,b)=>b.y-a.y||a.x-b.x).forEach(i=>{
+      let r=rows.find(r=>Math.abs(r.y-i.y)<2);
+      if(!r){r={y:i.y,its:[]};rows.push(r);}
+      r.its.push(i);
+    });
+    rows.sort((a,b)=>b.y-a.y).forEach(r=>{
+      r.its.sort((a,b)=>a.x-b.x);
+      let s='';r.its.forEach(i=>{s+=(s&&!/\s$/.test(s)&&!/^\s/.test(i.str)?' ':'')+i.str;});
+      out.push({page:pi+1,text:s.replace(/\s+/g,' ').trim()});
+    });
+  });
+  return out;
+}
+const ROW_RE=/^(\d{13,14}) (\S+) (\d+) ([A-Z]{2}) (\d+) (\d+) (.+?) (\d+) (\d+) (\d+) (\d+) (\d+) ([0-9A-Z]) ?([A-Z]?) (\d+)$/;
+function cents(s){const n=parseInt(s,10);return isNaN(n)?'':'€ '+(n/100).toLocaleString('nl-BE',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function parseInvoice(lines){
+  const rows=[],info={};let odd=0;
+  lines.forEach(l=>{
+    const t=l.text;let m;
+    if(m=t.match(/FACTUURNR (\d+)/))info.factuurnr=info.factuurnr||m[1];
+    if(m=t.match(/DATUM (\d\d-\d\d-\d\d)/))info.datum=info.datum||m[1];
+    if(m=t.match(/geleverd dd (\d\d-\d\d-\d\d)/i))info.geleverd=m[1];
+    if(/^CONWAY/.test(t))info.leverancier='Conway';
+    if(!/^\d{13,14} /.test(t))return;
+    m=t.match(ROW_RE);
+    if(m)rows.push({ean:m[1],artnr:m[2],aantal:+m[3],eenheid:m[4],inhoudVerp:+m[5],inhoudCons:+m[6],omschrijving:m[7],
+      consprijs:cents(m[8]),netto:cents(m[11]),totaal:cents(m[12]),btw:m[13]+(m[14]||''),waarde:cents(m[15])});
+    else{const p=t.split(' ');odd++;rows.push({ean:p[0],artnr:p[1]||'',aantal:+p[2]||0,eenheid:'',inhoudVerp:'',inhoudCons:'',omschrijving:p.slice(3).join(' '),onzeker:true});}
+  });
+  return {rows,info,odd};
+}
+async function readPdf(buf){
+  const doc=await pdfjsLib.getDocument({data:buf}).promise;const pages=[];
+  for(let i=1;i<=doc.numPages;i++){const tc=await (await doc.getPage(i)).getTextContent();pages.push(tc.items.map(t=>({str:t.str,x:t.transform[4],y:t.transform[5]})));}
+  return parseInvoice(buildLines(pages));
+}
+
+/* ---------- kolommen ---------- */
+const COLS=[
+  {k:'aantal',l:'Aantal',d:1},{k:'eenheid',l:'Verpakking (FD, DS…)',d:0},
+  {k:'inhoudVerp',l:'Inhoud per verpakking',d:1},{k:'inhoudCons',l:'Inhoud per stuk (g / st.)',d:0},
+  {k:'omschrijving',l:'Omschrijving',d:1},{k:'artnr',l:'Artikelnummer',d:0},{k:'ean',l:'EAN-code',d:0},
+  {k:'consprijs',l:'Consumentenprijs',d:0},{k:'netto',l:'Nettoprijs per verpakking',d:0},{k:'totaal',l:'Bedrag regel',d:0},
+  {k:'waarde',l:'Consumentenwaarde',d:0},{k:'btw',l:'BTW-code',d:0}];
+const DEF=COLS.filter(c=>c.d).map(c=>c.k);
+const ls={get(k,f){try{const v=localStorage.getItem(k);return v==null?f:JSON.parse(v);}catch(e){return f;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
+let cols=ls.get('ot.cols',null);
+const colsChosen=()=>cols||DEF;
+
+/* ---------- toestand ---------- */
+let cur=null;      // {info,rows:[{...,st:0|1|2,n}]}
+let filter='all',query='',openSaved=null,diffIdx=-1;
+let db=null,user=null,uid=null,savedDocs=[],names={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>e.hidden=true,2600);}
+function show(v){['vHome','vCount','vSaved'].forEach(x=>$(x).hidden=x!==v);$('foot').hidden=v!=='vCount';$('prog').hidden=v==='vHome';scrollTo(0,0);}
+function ask(title,text,buttons){
+  $('askT').textContent=title;$('askP').textContent=text;const a=$('askActs');a.innerHTML='';
+  buttons.forEach(b=>{const e=document.createElement('button');e.className='btn '+(b.c||'');e.textContent=b.t;e.onclick=()=>{$('dAsk').close();b.f&&b.f();};a.appendChild(e);});
+  $('dAsk').showModal();
+}
+const counted=r=>r.st===2?r.n:r.st===1?r.aantal:0;
+function totals(rows){const done=rows.filter(r=>r.st).length,colli=rows.reduce((a,r)=>a+(+r.aantal||0),0),c=rows.reduce((a,r)=>a+counted(r),0),diffs=rows.filter(r=>r.st===2).length;return{done,all:rows.length,colli,c,diffs};}
+function saveDraft(){if(cur)ls.set('ot.draft',cur);}
+
+/* ---------- rij tekenen ---------- */
+function rowHtml(r,i,ro){
+  const sel=colsChosen();
+  const name=sel.includes('omschrijving')?r.omschrijving:(r.artnr||r.ean);
+  const meta=sel.filter(k=>!['aantal','omschrijving','inhoudVerp','eenheid'].includes(k)).map(k=>{const c=COLS.find(c=>c.k===k);return esc(c.l)+': '+esc(r[k]);});
+  if(r.onzeker)meta.unshift('<em>Regel niet volledig herkend, controleer op papier</em>');
+  if(r.st===2)meta.unshift('<em>Geteld: '+esc(r.n)+' i.p.v. '+esc(r.aantal)+'</em>');
+  else if(r.sc&&!r.st)meta.unshift('<span class="sc">Gescand: '+esc(r.sc)+' van '+esc(r.aantal)+'</span>');
+  const unit=sel.includes('eenheid')?' '+esc(r.eenheid):'';
+  const inh=sel.includes('inhoudVerp')&&r.inhoudVerp!==''?'<small>per '+esc(r.inhoudVerp)+'</small>':'';
+  const qty=sel.includes('aantal')?'<b>'+esc(r.aantal)+'</b><small>'+unit+'</small> '+inh:(inh||'<small>'+unit+'</small>');
+  const cls='row'+(r.st===1?' done':r.st===2?' done diff':'');
+  const lbl=esc(name)+', aantal '+esc(r.aantal);
+  if(ro)return `<li class="${cls}"><span class="dot"><span></span></span><div class="txt"><div class="name">${esc(name)}</div><div class="meta">${meta.join(' · ')}</div></div><div class="qty">${qty}</div><span></span></li>`;
+  return `<li class="${cls}" data-i="${i}"><button class="dot" data-a="t" aria-pressed="${!!r.st}" aria-label="Geteld: ${lbl}"><span></span></button><button class="txt" data-a="t" tabindex="-1"><div class="name">${esc(name)}</div><div class="meta">${meta.join(' · ')}</div></button><button class="qty" data-a="t" tabindex="-1">${qty}</button><button class="more" data-a="d" aria-label="Ander aantal voor ${lbl}">±</button></li>`;
+}
+function render(){
+  if(!cur)return;
+  const q=query.trim().toLowerCase();
+  const html=cur.rows.map((r,i)=>[r,i]).filter(([r])=>(filter==='all'||(filter==='todo'?!r.st:r.st))&&(!q||(r.omschrijving+' '+r.ean+' '+r.artnr).toLowerCase().includes(q))).map(([r,i])=>rowHtml(r,i)).join('');
+  $('list').innerHTML=html||`<li class="empty">${filter==='todo'?'Niets meer te tellen.':'Geen regels gevonden.'}</li>`;
+  const t=totals(cur.rows);
+  $('stRows').textContent=t.done+'/'+t.all;$('stColli').textContent=t.c+'/'+t.colli;
+  $('barFill').style.width=(t.all?t.done/t.all*100:0)+'%';
+  $('allDone').hidden=t.done!==t.all;
+  const ex=extraList(cur);$('extraBox').hidden=!ex.length;
+  $('extraBox').innerHTML=ex.length?'<b>Gescand maar niet op deze factuur:</b><br>'+ex.map(x=>esc(extraTxt(x))).join('<br>'):'';
+  $('btnSave').textContent=t.done===t.all?'Opslaan':'Opslaan ('+t.done+'/'+t.all+')';
+}
+function setHead(info){
+  $('title').textContent=info&&info.factuurnr?'Factuur '+info.factuurnr:'Ordertelling';
+  $('subtitle').textContent=info?[info.leverancier,info.geleverd?'geleverd '+info.geleverd:info.datum?'datum '+info.datum:''].filter(Boolean).join(' · ')||'Telling bezig':'Factuur uploaden en afvinken wat geleverd is';
+}
+function startCount(c){cur=c;filter='all';query='';$('q').value='';document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f==='all'));setHead(cur.info);saveDraft();show('vCount');render();}
+function goHome(){cur=null;setHead(null);show('vHome');refreshDraftBox();renderSaved();}
+
+/* ---------- upload ---------- */
+$('file').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const err=$('loadErr');err.hidden=true;
+  $('drop').querySelector('strong').textContent='Factuur lezen…';
+  try{
+    if(typeof pdfjsLib==='undefined')throw new Error('De PDF-lezer kon niet laden. Controleer je internetverbinding en probeer opnieuw.');
+    const res=await readPdf(new Uint8Array(await f.arrayBuffer()));
+    if(!res.rows.length)throw new Error('Geen artikelregels gevonden in dit bestand. Is het een factuur met EAN-codes (zoals Conway)?');
+    const c={info:Object.assign({bestand:f.name},res.info),rows:res.rows.map(r=>Object.assign(r,{st:0,n:null})),start:Date.now()};
+    startCount(c);
+    if(res.odd)toast(res.odd+' regel(s) niet volledig herkend; die staan gemarkeerd.');
+    if(!cols)openCols();
+  }catch(x){err.textContent=x.message||'Het bestand kon niet gelezen worden.';err.hidden=false;}
+  finally{$('drop').querySelector('strong').textContent='Factuur kiezen (PDF)';}
+});
+function refreshDraftBox(){const d=ls.get('ot.draft',null);$('draftBox').hidden=!d;if(d){const t=totals(d.rows);$('btnResume').textContent='Verder tellen: factuur '+(d.info.factuurnr||'')+' ('+t.done+'/'+t.all+')';}}
+$('btnResume').onclick=()=>{const d=ls.get('ot.draft',null);if(d)startCount(d);};
+
+/* ---------- tellen ---------- */
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.closest('li').dataset.i;const r=cur.rows[i];
+  if(b.dataset.a==='t'){r.st=r.st?0:1;r.n=null;saveDraft();render();if(filter==='all'){const el=document.querySelector(`li[data-i="${i}"] .dot`);el&&el.focus({preventScroll:true});}}
+  else openDiff(i);
+});
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));render();});
+$('q').addEventListener('input',e=>{query=e.target.value;render();});
+function openDiff(i){diffIdx=i;const r=cur.rows[i];$('diffSub').textContent=r.omschrijving+' — op factuur: '+r.aantal+' '+r.eenheid;$('dVal').value=r.st===2?r.n:r.aantal;$('dDiff').showModal();}
+$('dMin').onclick=()=>{$('dVal').value=Math.max(0,(+$('dVal').value||0)-1);};
+$('dPlus').onclick=()=>{$('dVal').value=(+$('dVal').value||0)+1;};
+$('diffOk').onclick=()=>{const r=cur.rows[diffIdx];const v=Math.max(0,Math.round(+$('dVal').value||0));if(v===r.aantal){r.st=1;r.n=null;}else{r.st=2;r.n=v;}$('dDiff').close();saveDraft();render();};
+$('diffClear').onclick=()=>{const r=cur.rows[diffIdx];r.st=0;r.n=null;forgetScans(r);$('dDiff').close();saveDraft();render();};
+$('diffCancel').onclick=()=>$('dDiff').close();
+
+$('btnRestart').onclick=()=>ask('Opnieuw beginnen?','Er wordt niets opgeslagen.',[
+  {t:'Alle vinkjes wissen (zelfde factuur)',c:'danger',f:()=>{cur.rows.forEach(r=>{r.st=0;r.n=null;r.sc=0;});cur.scans={};saveDraft();render();toast('Vinkjes gewist');}},
+  {t:'Stoppen en andere factuur kiezen',f:()=>{ls.del('ot.draft');goHome();}},
+  {t:'Annuleren'}]);
+$('btnSave').onclick=()=>{const t=totals(cur.rows);
+  if(t.done<t.all)ask('Nog niet alles geteld',`Nog ${t.all-t.done} regel(s) zonder vinkje. Toch opslaan?`,[{t:'Toch opslaan',c:'main',f:doSave},{t:'Verder tellen'}]);
+  else doSave();};
+async function doSave(){
+  const t=totals(cur.rows);
+  const rec={factuurnr:cur.info.factuurnr||'',datum:cur.info.datum||'',geleverd:cur.info.geleverd||'',leverancier:cur.info.leverancier||'',bestand:cur.info.bestand||'',
+    savedAt:Date.now(),by:uid||null,extra:extraList(cur),gescand:Object.keys(cur.scans||{}).length,regels:t.all,geteld:t.done,afwijkingen:t.diffs,colli:t.colli,colliGeteld:t.c,
+    rows:cur.rows.map(r=>({ean:r.ean,artnr:r.artnr,aantal:r.aantal,eenheid:r.eenheid,inhoudVerp:r.inhoudVerp,inhoudCons:r.inhoudCons,omschrijving:r.omschrijving,consprijs:r.consprijs||'',netto:r.netto||'',totaal:r.totaal||'',waarde:r.waarde||'',btw:r.btw||'',onzeker:!!r.onzeker,st:r.st,n:r.n,sc:r.sc||0}))};
+  const id=(rec.factuurnr||'telling')+'-'+rec.savedAt;
+  $('btnSave').disabled=true;
+  try{
+    if(db){await db.collection('tellingen').doc(id).set(rec);}
+    else{const l=ls.get('ot.saved',[]);l.unshift(Object.assign({id},rec));ls.set('ot.saved',l.slice(0,60));}
+    ls.del('ot.draft');goHome();toast('Telling opgeslagen');
+  }catch(x){toast(x&&x.code==='quota_exceeded'?'Opslag is vol: verwijder oude tellingen.':'Opslaan mislukt. Probeer opnieuw.');}
+  finally{$('btnSave').disabled=false;}
+}
+
+
+/* ---------- scannen (DataMatrix op de sloffen) ----------
+   Elke slof heeft een DataMatrix-code met (01) = EAN-code (dezelfde als op de factuur)
+   en (21) = uniek serienummer. Het serienummer zorgt dat een slof nooit dubbel telt. */
+const ZX_URL='https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js';
+const gkey=g=>String(g||'').replace(/\D/g,'').replace(/^0+/,'');
+function parseCode(t){
+  t=String(t||'').replace(/^\]d2/,'');let g=null,s=null,m;
+  if(m=t.match(/\(01\)\s*(\d{14})/)){g=m[1];const m2=t.match(/\(21\)\s*([^()\x1d\s]+)/);s=m2&&m2[1];}
+  else if(/^01\d{14}/.test(t)){g=t.slice(2,16);const m2=t.slice(16).match(/^21([^\x1d]+)/);s=m2&&m2[1];}
+  if(!g)return null;
+  return {g:gkey(g),key:g+'|'+(s||t)};
+}
+function knownName(g){const l=ls.get('ot.saved',[]);for(const s of l){const r=(s.rows||[]).find(r=>gkey(r.ean)===g);if(r)return r.omschrijving;}return '';}
+function extraList(c){const m={};Object.values(c&&c.scans||{}).forEach(g=>{if(!c.rows.some(r=>gkey(r.ean)===g))m[g]=(m[g]||0)+1;});return Object.entries(m).map(([g,n])=>({g,n,naam:knownName(g)}));}
+const extraTxt=x=>x.n+'× '+(x.naam?x.naam+' (code '+x.g+')':'code '+x.g);
+function forgetScans(r){if(!cur.scans)return;const g=gkey(r.ean);Object.keys(cur.scans).forEach(k=>{if(cur.scans[k]===g)delete cur.scans[k];});r.sc=0;}
+/* geeft {status:'new'|'dup', row, extra} */
+function addScan(code){
+  cur.scans=cur.scans||{};
+  if(cur.scans[code.key])return {status:'dup'};
+  cur.scans[code.key]=code.g;
+  const rows=cur.rows.filter(r=>gkey(r.ean)===code.g);
+  if(!rows.length)return {status:'new',extra:true};
+  const r=rows.find(r=>(r.sc||0)<r.aantal)||rows[rows.length-1];
+  r.sc=(r.sc||0)+1;
+  if(r.sc===r.aantal){r.st=1;r.n=null;}
+  else if(r.sc>r.aantal){r.st=2;r.n=r.sc;}
+  return {status:'new',row:r};
+}
+let zxLoad=null;
+function loadZX(){
+  if(window.ZXingWASM)return Promise.resolve();
+  return zxLoad=zxLoad||new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=ZX_URL;sc.onload=ok;sc.onerror=()=>{zxLoad=null;no(new Error('De scanner kon niet laden. Controleer je internetverbinding.'));};document.head.appendChild(sc);});
+}
+const ZX_OPT={formats:['DataMatrix'],maxNumberOfSymbols:80,tryHarder:true,tryRotate:true,tryInvert:true,tryDownscale:true};
+async function decode(imgData){
+  const res=await ZXingWASM.readBarcodes(imgData,ZX_OPT);
+  return res.filter(r=>r.isValid&&r.text);
+}
+let scan={on:false,stream:null,timer:0,frames:0,ms:0,found:0,feed:[],busy:false};
+let audioCtx=null;
+function beep(ok){
+  try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.frequency.value=ok?1400:500;g.gain.value=.15;o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+(ok?.08:.2));}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate(ok?40:[60,40,60]);}catch(e){}
+}
+function scCountUpdate(){$('scCount').textContent=Object.keys(cur.scans||{}).length;}
+function feedPush(cls,txt){scan.feed.unshift({cls,txt});scan.feed=scan.feed.slice(0,4);$('scFeed').innerHTML=scan.feed.map(f=>`<li class="${f.cls}">${esc(f.txt)}</li>`).join('');}
+function handleResults(res){
+  let nieuw=0;const marks=[];
+  res.forEach(r=>{
+    const c=parseCode(r.text);if(!c){marks.push({p:r.position,col:'#888'});return;}
+    const a=addScan(c);
+    const onInv=cur.rows.some(x=>gkey(x.ean)===c.g);
+    marks.push({p:r.position,col:onInv?'#ffd60a':'#e8590c'});
+    if(a.status!=='new')return;
+    nieuw++;
+    if(a.extra){const nm=knownName(c.g);feedPush('bad','Niet op factuur: '+(nm||'code '+c.g));beep(false);}
+    else{const row=a.row,full=row.sc===row.aantal,over=row.sc>row.aantal;
+      feedPush(full?'full ok':'ok',(over?'⚠ te veel: ':full?'✔ ':'')+row.omschrijving+' — '+row.sc+'/'+row.aantal);beep(!over);}
+  });
+  if(nieuw){scan.found+=nieuw;saveDraft();scCountUpdate();}
+  return {marks,nieuw};
+}
+function drawMarks(marks,w,h){
+  const cv=$('scBoxes'),cx=cv.getContext('2d');cv.width=w;cv.height=h;cx.clearRect(0,0,w,h);
+  cx.lineWidth=Math.max(4,w/200);
+  marks.forEach(m=>{const p=m.p;if(!p)return;cx.strokeStyle=m.col;cx.beginPath();cx.moveTo(p.topLeft.x,p.topLeft.y);cx.lineTo(p.topRight.x,p.topRight.y);cx.lineTo(p.bottomRight.x,p.bottomRight.y);cx.lineTo(p.bottomLeft.x,p.bottomLeft.y);cx.closePath();cx.stroke();});
+}
+function diag(extra){$('scDiag').textContent=(scan.res?'beeld '+scan.res+' · ':'')+(scan.frames?scan.frames+' beelden · '+Math.round(scan.ms/scan.frames)+' ms/beeld · ':'')+(extra||'');}
+const grab=document.createElement('canvas');
+async function scanLoop(){
+  if(!scan.on)return;
+  const v=$('scVideo');
+  if(v.readyState>=2&&v.videoWidth&&!scan.busy){
+    scan.busy=true;
+    try{
+      const w=v.videoWidth,h=v.videoHeight;grab.width=w;grab.height=h;
+      const gx=grab.getContext('2d',{willReadFrequently:true});gx.drawImage(v,0,0,w,h);
+      const t0=performance.now();const res=await decode(gx.getImageData(0,0,w,h));
+      scan.ms+=performance.now()-t0;scan.frames++;scan.res=w+'×'+h;
+      const {marks}=handleResults(res);drawMarks(marks,w,h);diag(res.length+' codes in beeld');
+    }catch(e){diag('fout: '+(e&&e.message||e));}
+    scan.busy=false;
+  }
+  scan.timer=setTimeout(scanLoop,80);
+}
+async function openScan(){
+  scan.feed=[];$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.res='';
+  $('vScan').hidden=false;scCountUpdate();$('scHint').hidden=false;$('scHint').textContent='Camera starten…';diag('');
+  $('scBoxes').getContext('2d').clearRect(0,0,9999,9999);
+  try{await loadZX();}catch(e){$('scHint').textContent=e.message;return;}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('scHint').textContent='Live camera werkt niet in deze browser. Gebruik de knop "Foto (scherper)".';return;}
+  try{
+    scan.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    const v=$('scVideo');v.srcObject=scan.stream;await v.play().catch(()=>{});
+    $('scHint').hidden=true;scan.on=true;scanLoop();
+  }catch(e){
+    $('scHint').textContent=e&&e.name==='NotAllowedError'?'Geen toegang tot de camera. Sta de camera toe voor deze site (instellingen van je browser) en probeer opnieuw, of gebruik "Foto (scherper)".':'Camera kon niet starten ('+(e&&e.name||'fout')+'). Gebruik "Foto (scherper)".';
+  }
+}
+function closeScan(){
+  scan.on=false;clearTimeout(scan.timer);
+  if(scan.stream){scan.stream.getTracks().forEach(t=>t.stop());scan.stream=null;}
+  $('scVideo').srcObject=null;$('vScan').hidden=true;render();
+  if(scan.found)toast(scan.found+' nieuwe slof(fen) gescand');
+}
+$('btnScan').onclick=openScan;
+$('scDone').onclick=closeScan;
+$('scPhoto').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const wasOn=scan.on;scan.on=false;clearTimeout(scan.timer);
+  $('scHint').hidden=false;$('scHint').textContent='Foto lezen…';
+  try{
+    await loadZX();
+    const bmp=await createImageBitmap(f);const k=Math.min(1,4000/Math.max(bmp.width,bmp.height));
+    const w=Math.round(bmp.width*k),h=Math.round(bmp.height*k);grab.width=w;grab.height=h;
+    const gx=grab.getContext('2d',{willReadFrequently:true});gx.drawImage(bmp,0,0,w,h);
+    const t0=performance.now();const res=await decode(gx.getImageData(0,0,w,h));
+    const {marks,nieuw}=handleResults(res);
+    $('scVideo').srcObject=null;drawMarks(marks,w,h);
+    const cx=$('scBoxes').getContext('2d');cx.globalCompositeOperation='destination-over';cx.drawImage(grab,0,0);cx.globalCompositeOperation='source-over';
+    $('scHint').hidden=true;
+    feedPush(nieuw?'ok':'', 'Foto: '+res.length+' codes gelezen, '+nieuw+' nieuw');
+    diag('foto '+w+'×'+h+' · '+Math.round(performance.now()-t0)+' ms · '+res.length+' codes');
+    if(wasOn&&scan.stream){setTimeout(()=>{$('scVideo').srcObject=scan.stream;$('scVideo').play().catch(()=>{});scan.on=true;scanLoop();},2500);}
+  }catch(x){$('scHint').textContent='Foto kon niet gelezen worden: '+(x&&x.message||x);}
+});
+window.__ot={parseCode,addScan,handleResults,decode,loadZX,get cur(){return cur;}};
+
+/* ---------- opgeslagen tellingen ---------- */
+const fmtTime=ms=>new Date(ms).toLocaleString('nl-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+function savedItems(){return db?savedDocs:ls.get('ot.saved',[]);}
+function renderSaved(){
+  const l=savedItems();
+  $('savedNote').textContent=l.length?'Bewaard op deze telefoon.':(db||savedLoaded?'Nog geen tellingen opgeslagen.':'Laden…');
+  $('savedList').innerHTML=l.map((s,i)=>`<li><button data-i="${i}"><span class="t">Factuur ${esc(s.factuurnr||'?')}${s.geleverd?' · geleverd '+esc(s.geleverd):''}</span><span class="s">${esc(s.geteld)}/${esc(s.regels)}</span><span class="m">${esc(fmtTime(s.savedAt))}${s.by&&names[s.by]?' · '+esc(names[s.by]):''}${s.afwijkingen?' · '+esc(s.afwijkingen)+' afwijking(en)':''}</span></button></li>`).join('');
+}
+let savedLoaded=false;
+$('savedList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;openSaved=savedItems()[+b.dataset.i];
+  setHead({factuurnr:openSaved.factuurnr,leverancier:openSaved.leverancier,geleverd:openSaved.geleverd});
+  const t=totals(openSaved.rows);$('stRows').textContent=t.done+'/'+t.all;$('stColli').textContent=t.c+'/'+t.colli;$('barFill').style.width=(t.done/t.all*100)+'%';
+  $('savedRows').innerHTML=openSaved.rows.map(r=>rowHtml(r,0,true)).join('');show('vSaved');});
+$('btnBack').onclick=goHome;
+$('btnReopen').onclick=()=>{const s=openSaved;startCount({info:{factuurnr:s.factuurnr,datum:s.datum,geleverd:s.geleverd,leverancier:s.leverancier,bestand:s.bestand},rows:s.rows.map(r=>Object.assign({},r)),start:Date.now()});};
+function summary(){const s=openSaved;
+  const lines=['Telling factuur '+s.factuurnr+(s.geleverd?' (geleverd '+s.geleverd+')':''),'Opgeslagen '+fmtTime(s.savedAt)+' — '+s.geteld+'/'+s.regels+' regels geteld, '+s.colliGeteld+'/'+s.colli+' colli',''];
+  const pr=s.rows.filter(r=>r.st!==1);if(!pr.length)lines.push('Alles geleverd zoals op de factuur ✅');else{lines.push('Aandachtspunten:');pr.forEach(r=>lines.push((r.st===2?'⚠️ ':'⬜ niet geteld: ')+r.aantal+' '+r.eenheid+'  '+r.omschrijving+(r.st===2?' → geteld: '+r.n:'')));}
+  if(s.extra&&s.extra.length){lines.push('','Geleverd maar niet op de factuur:');s.extra.forEach(x=>lines.push('❓ '+extraTxt(x)));}
+  return lines.join('\n');}
+$('btnCopy').onclick=async()=>{try{await navigator.clipboard.writeText(summary());toast('Overzicht gekopieerd');}catch(x){toast('Kopiëren lukt niet');}};
+$('btnShare').onclick=async()=>{const t=summary();
+  if(navigator.share){try{await navigator.share({title:'Telling factuur '+openSaved.factuurnr,text:t});return;}catch(x){if(x&&x.name==='AbortError')return;}}
+  location.href='https://wa.me/?text='+encodeURIComponent(t);};
+$('btnDel').onclick=()=>ask('Telling verwijderen?','Deze opgeslagen telling verdwijnt definitief.',[{t:'Verwijderen',c:'danger',f:async()=>{
+  try{if(db)await db.collection('tellingen').doc(openSaved.id).delete();else ls.set('ot.saved',ls.get('ot.saved',[]).filter(x=>x.id!==openSaved.id));goHome();toast('Verwijderd');}catch(x){toast('Verwijderen mislukt');}}},{t:'Annuleren'}]);
+
+/* ---------- weergave ---------- */
+let dens=ls.get('ot.dens',1);
+function applyDens(){document.body.classList.remove('d2','d3','d4');if(dens>1)document.body.classList.add('d'+dens);document.querySelectorAll('#densList button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.d===dens));}
+$('btnView').onclick=()=>{applyDens();$('dView').showModal();};
+$('densList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;dens=+b.dataset.d;ls.set('ot.dens',dens);applyDens();});
+$('viewOk').onclick=()=>$('dView').close();
+applyDens();
+
+/* ---------- kolommenkeuze ---------- */
+function openCols(){const sel=colsChosen();$('colList').innerHTML=COLS.map(c=>`<label class="chk"><input type="checkbox" value="${c.k}" ${sel.includes(c.k)?'checked':''}>${esc(c.l)}${c.d?' <span class="note">(aanbevolen)</span>':''}</label>`).join('');$('dCols').showModal();}
+$('btnCols').onclick=openCols;
+$('colsOk').onclick=()=>{cols=[...$('colList').querySelectorAll('input:checked')].map(i=>i.value);ls.set('ot.cols',cols);$('dCols').close();render();};
+$('colsDef').onclick=()=>{$('colList').querySelectorAll('input').forEach(i=>i.checked=DEF.includes(i.value));};
+$('dCols').addEventListener('close',()=>{if(!cols){cols=DEF.slice();ls.set('ot.cols',cols);render();}});
+
+savedLoaded=true;
+refreshDraftBox();renderSaved();
+}
+</script>
+</body>
+</html>
