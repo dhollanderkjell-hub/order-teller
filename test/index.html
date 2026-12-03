@@ -440,7 +440,7 @@ function handleResults(res){
   return {marks,nieuw};
 }
 function drawMarks(marks,w,h){
-  const cv=$('scBoxes'),cx=cv.getContext('2d');cv.width=w;cv.height=h;cx.clearRect(0,0,w,h);
+  const cv=$('scBoxes'),cx=cv.getContext('2d');if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}cx.clearRect(0,0,w,h);
   cx.lineWidth=Math.max(4,w/200);
   marks.forEach(m=>{const p=m.p;if(!p)return;cx.strokeStyle=m.col;cx.beginPath();cx.moveTo(p.topLeft.x,p.topLeft.y);cx.lineTo(p.topRight.x,p.topRight.y);cx.lineTo(p.bottomRight.x,p.bottomRight.y);cx.lineTo(p.bottomLeft.x,p.bottomLeft.y);cx.closePath();cx.stroke();});
 }
@@ -451,8 +451,8 @@ const grab=document.createElement('canvas'),work=document.createElement('canvas'
 async function decodeRegion(src,sx,sy,sw,sh,k){
   const w=Math.round(sw*k),h=Math.round(sh*k);work.width=w;work.height=h;
   const wx=work.getContext('2d',{willReadFrequently:true});wx.imageSmoothingEnabled=true;wx.imageSmoothingQuality='high';
-  wx.drawImage(src,sx,sy,sw,sh,0,0,w,h);
-  const res=await decode(wx.getImageData(0,0,w,h));
+  const tg=performance.now();wx.drawImage(src,sx,sy,sw,sh,0,0,w,h);const img=wx.getImageData(0,0,w,h);scan.lastGrabMs=performance.now()-tg;
+  const res=await decode(img);
   const m=pt=>({x:sx+pt.x/k,y:sy+pt.y/k});
   res.forEach(r=>{const p=r.position;if(p)r.position={topLeft:m(p.topLeft),topRight:m(p.topRight),bottomRight:m(p.bottomRight),bottomLeft:m(p.bottomLeft)};});
   return res;
@@ -473,14 +473,14 @@ async function scanLoop(){
   if(v.readyState>=2&&v.videoWidth&&!scan.busy){
     scan.busy=true;
     try{
-      const W=v.videoWidth,H=v.videoHeight;grab.width=W;grab.height=H;
-      const gx=grab.getContext('2d',{willReadFrequently:true});gx.drawImage(v,0,0,W,H);
+      const W=v.videoWidth,H=v.videoHeight;
+      // sneller: rechtstreeks het gewenste stuk uit de video halen, niet eerst het hele 4K-beeld kopiëren
       const zones=zonesFor(W,H),z=zones[scan.frames%zones.length];
-      const k=z.n==='heel'?1:zoomK(z.sw,z.sh,1800);
-      const t0=performance.now();const res=await decodeRegion(grab,z.sx,z.sy,z.sw,z.sh,k);const ms=performance.now()-t0;
+      const k=z.n==='heel'?Math.min(1,1920/Math.max(W,H)):zoomK(z.sw,z.sh,1800);
+      const t0=performance.now();const res=await decodeRegion(v,z.sx,z.sy,z.sw,z.sh,k);const ms=performance.now()-t0;
       scan.ms+=ms;scan.frames++;scan.res=W+'×'+H;scan.zoneHits[z.n]=(scan.zoneHits[z.n]||0)+res.length;
       const {marks,nieuw}=handleResults(res);
-      logFrame({t:Math.round(performance.now()),W,H,zone:z.n,k:+k.toFixed(2),codes:res.length,nieuw,ms:Math.round(ms)});
+      logFrame({t:Math.round(performance.now()),W,H,zone:z.n,k:+k.toFixed(2),codes:res.length,nieuw,ms:Math.round(ms),grabMs:Math.round(scan.lastGrabMs||0)});
       if(res.length||!scan.markAge||++scan.markAge>4){drawMarks(marks,W,H);scan.markAge=res.length?1:0;}
       diag(res.length+' codes ('+z.n+')');
     }catch(e){diag('fout: '+(e&&e.message||e));logFrame({fout:String(e&&e.message||e)});}
@@ -603,6 +603,7 @@ async function shareReport(){
     camera:{gekozen:scan.track&&scan.track.label,scherpstellen:scan.focusApplied,alleCameras:scan.cams||null,instellingen:scan.settings,mogelijkheden:scan.caps,zoom:scan.zoom},
     beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
     laatsteFoto:scan.lastPhoto||null,log:scan.log};
+  const vv=$('scVideo');if(scan.on&&vv.videoWidth){grab.width=vv.videoWidth;grab.height=vv.videoHeight;grab.getContext('2d').drawImage(vv,0,0);}
   const json=JSON.stringify(rep,null,1);
   // unieke naam per rapport, zodat de telefoon een vorig rapport niet als 'hetzelfde bestand' overslaat
   const d=new Date(),st=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join('');
