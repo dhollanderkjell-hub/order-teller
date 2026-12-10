@@ -93,7 +93,7 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
 .step{display:grid;grid-template-columns:56px 1fr 56px;gap:8px;align-items:center;margin-top:10px}
 .step button{height:56px;font-size:26px}
 .step input{height:56px;text-align:center;font:700 30px "Barlow Condensed",sans-serif;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:20;font-weight:600;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:40;font-weight:600;max-width:90vw}
 .err{background:var(--warnbg);border-radius:12px;padding:12px;margin-top:12px}
 [hidden]{display:none!important}
 .d2 .row{min-height:52px}.d2 .row .dot,.d2 .row .more{height:52px}.d2 .dot span{width:26px;height:26px}.d2 .row .name{font-size:16px}.d2 .qty b{font-size:26px}.d2 .row .txt{padding:6px 4px}.d2 .list{gap:5px}
@@ -101,6 +101,31 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
 .d4 .row{min-height:34px;border-radius:8px;grid-template-columns:38px minmax(0,1fr) auto 40px}.d4 .row .dot{width:38px;height:34px}.d4 .row .more{width:40px;height:34px;font-size:16px}.d4 .dot span{width:18px;height:18px;border-width:2px}.d4 .row.done .dot span::after{width:6px;height:10px;border-width:0 2px 2px 0}.d4 .row .name{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.d4 .row .meta{display:none}.d4 .qty b{display:inline;font-size:19px}.d4 .qty small{margin-left:3px;font-size:12px}.d4 .row .txt{padding:2px}.d4 .list{gap:3px}
 .dens{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dens button[aria-pressed=true]{background:var(--hi);color:var(--hiink);border-color:var(--hi)}
 .alldone{background:var(--hi);color:var(--hiink);border-radius:14px;padding:12px 14px;font-weight:600;margin-bottom:8px}
+.scanbtn{margin-top:12px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px}
+.row .meta .sc{color:light-dark(#7a6400,#ffd60a);font-weight:600;font-style:normal}
+.extra{background:var(--warnbg);border-radius:14px;padding:10px 14px;margin-bottom:8px;font-size:14px}
+/* scanmodus */
+#vScan{position:fixed;inset:0;z-index:30;background:#000;color:#fff;display:flex;flex-direction:column}
+#vScan .top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#22252a}
+#vScan .top h3{margin:0;font:700 22px "Barlow Condensed",sans-serif}
+#vScan .top b{color:var(--hi);font:700 22px "Barlow Condensed",sans-serif}
+.cam{position:relative;flex:1;overflow:hidden;background:#111}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.cam .hint{position:absolute;left:0;right:0;top:40%;text-align:center;padding:0 20px;color:#ddd}
+.scanpanel{background:#1f2124;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.feed{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;min-height:84px;font-size:15px}
+.feed li{background:#2f3237;border-radius:8px;padding:5px 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.feed li.ok{border-left:6px solid var(--hi)}.feed li.full{background:#4a4210}.feed li.bad{border-left:6px solid var(--warn)}
+.scanacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scanacts .btn{background:#2f3237;border-color:#4a4e55;color:#fff}.scanacts .btn.main{background:var(--hi);color:var(--hiink)}
+.sesbadge{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgb(0 0 0/.65);border:2px solid var(--hi);border-radius:18px;padding:6px 18px;text-align:center;line-height:1;pointer-events:none}
+.sesbadge b{display:block;font:700 44px 'Barlow Condensed',sans-serif;color:var(--hi)}.sesbadge span{font-size:13px;color:#ddd}
+.sesbadge.pulse{animation:sespulse .35s}@keyframes sespulse{40%{transform:translateX(-50%) scale(1.25)}}
+#vScan .top .tot{font-size:15px;color:#c9cbcf}#vScan .top .tot b{font-size:20px}
+.diag{font-size:11px;color:#8a8d92;margin-top:6px;text-align:center}
+.diagrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.diagrow .diag{margin:0;text-align:left}
+.mini{background:transparent;border:1px solid #4a4e55;border-radius:8px;color:#c9cbcf;font-size:12px;min-height:32px;padding:0 10px;white-space:nowrap}
+.zoombtn{position:absolute;right:12px;top:12px;background:rgb(0 0 0/.6);color:#fff;border:1px solid #fff6;border-radius:20px;min-height:44px;padding:0 16px;font-weight:600}
 </style>
 </head>
 <body>
@@ -127,6 +152,7 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
   </section>
 
   <section id="vCount" hidden>
+    <button class="btn main wide scanbtn" id="btnScan"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/><path d="M13 7h4v2M7 15v2h2"/></svg>Scannen met camera</button>
     <div class="tools">
       <input type="search" id="q" placeholder="Zoeken op naam of code" aria-label="Zoeken">
       <div class="seg" role="group" aria-label="Filter">
@@ -135,6 +161,7 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
       <button class="btn" id="btnView" aria-label="Weergave kiezen">Weergave</button>
     </div>
     <div class="alldone" id="allDone" hidden>Alles is geteld. Je kunt nu opslaan.</div>
+    <div class="extra" id="extraBox" hidden></div>
     <ul class="list" id="list"></ul>
   </section>
 
@@ -165,6 +192,23 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
   <div class="acts"><button class="btn main" id="diffOk">Bewaar dit aantal</button><button class="btn" id="diffClear">Vinkje en afwijking wissen</button><button class="btn" id="diffCancel">Annuleren</button></div>
 </dialog>
 <dialog id="dAsk"><h3 id="askT"></h3><p id="askP"></p><div class="acts" id="askActs"></div></dialog>
+<div id="vScan" hidden>
+  <div class="top"><h3>Scannen</h3><span class="tot">totaal <b id="scCount">0</b></span></div>
+  <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="sesbadge" id="scSes"><b id="scSesN">0</b><span>deze scan</span></div><div class="hint" id="scHint">Camera starten…</div><button class="zoombtn" id="scZoom" hidden>Zoom 1×</button><button class="zoombtn" id="scCam" style="right:auto;left:12px" hidden>Camera</button></div>
+  <div class="scanpanel">
+    <ul class="feed" id="scFeed"></ul>
+    <div class="scanacts">
+      <label class="btn" style="display:grid;place-items:center">Foto (scherper)<input type="file" id="scPhoto" accept="image/*" capture="environment" hidden></label>
+      <button class="btn main" id="scDone">Klaar</button>
+    </div>
+    <div class="diagrow"><span class="diag" id="scDiag" hidden></span><button class="mini" id="scReport">Rapport delen</button></div>
+  </div>
+</div>
+<dialog id="dRep"><h3>Scan-rapport</h3>
+  <textarea id="repText" readonly style="width:100%;height:120px;font:12px monospace;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)"></textarea>
+  <p class="note" id="repStatus"></p>
+  <div class="acts"><button class="btn main" id="repCopy">Kopieer rapport (tekst)</button><button class="btn" id="repShareTxt">Deel rapport als tekst</button><button class="btn" id="repShareImg">Deel camerabeeld</button><button class="btn" id="repClose">Sluiten</button></div>
+</dialog>
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -249,6 +293,7 @@ function rowHtml(r,i,ro){
   const meta=sel.filter(k=>!['aantal','omschrijving','inhoudVerp','eenheid'].includes(k)).map(k=>{const c=COLS.find(c=>c.k===k);return esc(c.l)+': '+esc(r[k]);});
   if(r.onzeker)meta.unshift('<em>Regel niet volledig herkend, controleer op papier</em>');
   if(r.st===2)meta.unshift('<em>Geteld: '+esc(r.n)+' i.p.v. '+esc(r.aantal)+'</em>');
+  else if(r.sc&&!r.st)meta.unshift('<span class="sc">Gescand: '+esc(r.sc)+' van '+esc(r.aantal)+'</span>');
   const unit=sel.includes('eenheid')?' '+esc(r.eenheid):'';
   const inh=sel.includes('inhoudVerp')&&r.inhoudVerp!==''?'<small>per '+esc(r.inhoudVerp)+'</small>':'';
   const qty=sel.includes('aantal')?'<b>'+esc(r.aantal)+'</b><small>'+unit+'</small> '+inh:(inh||'<small>'+unit+'</small>');
@@ -266,6 +311,8 @@ function render(){
   $('stRows').textContent=t.done+'/'+t.all;$('stColli').textContent=t.c+'/'+t.colli;
   $('barFill').style.width=(t.all?t.done/t.all*100:0)+'%';
   $('allDone').hidden=t.done!==t.all;
+  const ex=extraList(cur);$('extraBox').hidden=!ex.length;
+  $('extraBox').innerHTML=ex.length?'<b>Gescand maar niet op deze factuur:</b><br>'+ex.map(x=>esc(extraTxt(x))).join('<br>'):'';
   $('btnSave').textContent=t.done===t.all?'Opslaan':'Opslaan ('+t.done+'/'+t.all+')';
 }
 function setHead(info){
@@ -306,11 +353,11 @@ function openDiff(i){diffIdx=i;const r=cur.rows[i];$('diffSub').textContent=r.om
 $('dMin').onclick=()=>{$('dVal').value=Math.max(0,(+$('dVal').value||0)-1);};
 $('dPlus').onclick=()=>{$('dVal').value=(+$('dVal').value||0)+1;};
 $('diffOk').onclick=()=>{const r=cur.rows[diffIdx];const v=Math.max(0,Math.round(+$('dVal').value||0));if(v===r.aantal){r.st=1;r.n=null;}else{r.st=2;r.n=v;}$('dDiff').close();saveDraft();render();};
-$('diffClear').onclick=()=>{const r=cur.rows[diffIdx];r.st=0;r.n=null;$('dDiff').close();saveDraft();render();};
+$('diffClear').onclick=()=>{const r=cur.rows[diffIdx];r.st=0;r.n=null;forgetScans(r);$('dDiff').close();saveDraft();render();};
 $('diffCancel').onclick=()=>$('dDiff').close();
 
 $('btnRestart').onclick=()=>ask('Opnieuw beginnen?','Er wordt niets opgeslagen.',[
-  {t:'Alle vinkjes wissen (zelfde factuur)',c:'danger',f:()=>{cur.rows.forEach(r=>{r.st=0;r.n=null;});saveDraft();render();toast('Vinkjes gewist');}},
+  {t:'Alle vinkjes wissen (zelfde factuur)',c:'danger',f:()=>{cur.rows.forEach(r=>{r.st=0;r.n=null;r.sc=0;});cur.scans={};saveDraft();render();toast('Vinkjes gewist');}},
   {t:'Stoppen en andere factuur kiezen',f:()=>{ls.del('ot.draft');goHome();}},
   {t:'Annuleren'}]);
 $('btnSave').onclick=()=>{const t=totals(cur.rows);
@@ -319,8 +366,8 @@ $('btnSave').onclick=()=>{const t=totals(cur.rows);
 async function doSave(){
   const t=totals(cur.rows);
   const rec={factuurnr:cur.info.factuurnr||'',datum:cur.info.datum||'',geleverd:cur.info.geleverd||'',leverancier:cur.info.leverancier||'',bestand:cur.info.bestand||'',
-    savedAt:Date.now(),by:uid||null,regels:t.all,geteld:t.done,afwijkingen:t.diffs,colli:t.colli,colliGeteld:t.c,
-    rows:cur.rows.map(r=>({ean:r.ean,artnr:r.artnr,aantal:r.aantal,eenheid:r.eenheid,inhoudVerp:r.inhoudVerp,inhoudCons:r.inhoudCons,omschrijving:r.omschrijving,consprijs:r.consprijs||'',netto:r.netto||'',totaal:r.totaal||'',waarde:r.waarde||'',btw:r.btw||'',onzeker:!!r.onzeker,st:r.st,n:r.n}))};
+    savedAt:Date.now(),by:uid||null,extra:extraList(cur),gescand:Object.keys(cur.scans||{}).length,regels:t.all,geteld:t.done,afwijkingen:t.diffs,colli:t.colli,colliGeteld:t.c,
+    rows:cur.rows.map(r=>({ean:r.ean,artnr:r.artnr,aantal:r.aantal,eenheid:r.eenheid,inhoudVerp:r.inhoudVerp,inhoudCons:r.inhoudCons,omschrijving:r.omschrijving,consprijs:r.consprijs||'',netto:r.netto||'',totaal:r.totaal||'',waarde:r.waarde||'',btw:r.btw||'',onzeker:!!r.onzeker,st:r.st,n:r.n,sc:r.sc||0}))};
   const id=(rec.factuurnr||'telling')+'-'+rec.savedAt;
   $('btnSave').disabled=true;
   try{
@@ -330,6 +377,271 @@ async function doSave(){
   }catch(x){toast(x&&x.code==='quota_exceeded'?'Opslag is vol: verwijder oude tellingen.':'Opslaan mislukt. Probeer opnieuw.');}
   finally{$('btnSave').disabled=false;}
 }
+
+
+/* ---------- scannen (DataMatrix op de sloffen) ----------
+   Elke slof heeft een DataMatrix-code met (01) = EAN-code (dezelfde als op de factuur)
+   en (21) = uniek serienummer. Het serienummer zorgt dat een slof nooit dubbel telt. */
+const ZX_URL='https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js';
+const gkey=g=>String(g||'').replace(/\D/g,'').replace(/^0+/,'');
+function parseCode(t){
+  t=String(t||'').replace(/^\]d2/,'');let g=null,s=null,m;
+  if(m=t.match(/\(01\)\s*(\d{14})/)){g=m[1];const m2=t.match(/\(21\)\s*([^()\x1d\s]+)/);s=m2&&m2[1];}
+  else if(/^01\d{14}/.test(t)){g=t.slice(2,16);const m2=t.slice(16).match(/^21([^\x1d]+)/);s=m2&&m2[1];}
+  if(!g)return null;
+  return {g:gkey(g),key:g+'|'+(s||t)};
+}
+function knownName(g){const l=ls.get('ot.saved',[]);for(const s of l){const r=(s.rows||[]).find(r=>gkey(r.ean)===g);if(r)return r.omschrijving;}return '';}
+function extraList(c){const m={};Object.values(c&&c.scans||{}).forEach(g=>{if(!c.rows.some(r=>gkey(r.ean)===g))m[g]=(m[g]||0)+1;});return Object.entries(m).map(([g,n])=>({g,n,naam:knownName(g)}));}
+const extraTxt=x=>x.n+'× '+(x.naam?x.naam+' (code '+x.g+')':'code '+x.g);
+function forgetScans(r){if(!cur.scans)return;const g=gkey(r.ean);Object.keys(cur.scans).forEach(k=>{if(cur.scans[k]===g)delete cur.scans[k];});r.sc=0;}
+/* geeft {status:'new'|'dup', row, extra} */
+function addScan(code){
+  cur.scans=cur.scans||{};
+  if(cur.scans[code.key])return {status:'dup'};
+  cur.scans[code.key]=code.g;
+  const rows=cur.rows.filter(r=>gkey(r.ean)===code.g);
+  if(!rows.length)return {status:'new',extra:true};
+  const r=rows.find(r=>(r.sc||0)<r.aantal)||rows[rows.length-1];
+  r.sc=(r.sc||0)+1;
+  if(r.sc===r.aantal){r.st=1;r.n=null;}
+  else if(r.sc>r.aantal){r.st=2;r.n=r.sc;}
+  return {status:'new',row:r};
+}
+let zxLoad=null;
+function loadZX(){
+  if(window.ZXingWASM)return Promise.resolve();
+  return zxLoad=zxLoad||new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=ZX_URL;sc.onload=ok;sc.onerror=()=>{zxLoad=null;no(new Error('De scanner kon niet laden. Controleer je internetverbinding.'));};document.head.appendChild(sc);});
+}
+const ZX_OPT={formats:['DataMatrix'],maxNumberOfSymbols:80,tryHarder:true,tryRotate:true,tryInvert:true,tryDownscale:false};
+async function decode(imgData){
+  const res=await ZXingWASM.readBarcodes(imgData,ZX_OPT);
+  return res.filter(r=>r.isValid&&r.text);
+}
+let scan={cams:null,focusApplied:'',on:false,stream:null,timer:0,frames:0,ms:0,found:0,feed:[],busy:false,log:[],zoneHits:{},zoom:1};
+let audioCtx=null;
+function beep(ok){
+  try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.frequency.value=ok?1400:500;g.gain.value=.15;o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+(ok?.08:.2));}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate(ok?40:[60,40,60]);}catch(e){}
+}
+function scCountUpdate(pulse){$('scCount').textContent=Object.keys(cur.scans||{}).length;$('scSesN').textContent=scan.found||0;
+  if(pulse){const b=$('scSes');b.classList.remove('pulse');void b.offsetWidth;b.classList.add('pulse');}}
+function feedPush(cls,txt){scan.feed.unshift({cls,txt});scan.feed=scan.feed.slice(0,4);$('scFeed').innerHTML=scan.feed.map(f=>`<li class="${f.cls}">${esc(f.txt)}</li>`).join('');}
+function handleResults(res){
+  let nieuw=0;const marks=[];
+  res.forEach(r=>{
+    const c=parseCode(r.text);if(!c){marks.push({p:r.position,col:'#888'});return;}
+    const a=addScan(c);
+    const onInv=cur.rows.some(x=>gkey(x.ean)===c.g);
+    marks.push({p:r.position,col:onInv?'#ffd60a':'#e8590c'});
+    if(a.status!=='new')return;
+    nieuw++;
+    if(a.extra){const nm=knownName(c.g);feedPush('bad','Niet op factuur: '+(nm||'code '+c.g));beep(false);}
+    else{const row=a.row,full=row.sc===row.aantal,over=row.sc>row.aantal;
+      feedPush(full?'full ok':'ok',(over?'⚠ te veel: ':full?'✔ ':'')+row.omschrijving+' — '+row.sc+'/'+row.aantal);beep(!over);}
+  });
+  if(nieuw){scan.found+=nieuw;saveDraft();scCountUpdate(true);}
+  return {marks,nieuw};
+}
+function drawMarks(marks,w,h){
+  const cv=$('scBoxes'),cx=cv.getContext('2d');if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}cx.clearRect(0,0,w,h);
+  cx.lineWidth=Math.max(4,w/200);
+  marks.forEach(m=>{const p=m.p;if(!p)return;cx.strokeStyle=m.col;cx.beginPath();cx.moveTo(p.topLeft.x,p.topLeft.y);cx.lineTo(p.topRight.x,p.topRight.y);cx.lineTo(p.bottomRight.x,p.bottomRight.y);cx.lineTo(p.bottomLeft.x,p.bottomLeft.y);cx.closePath();cx.stroke();});
+}
+function diag(extra){$('scDiag').textContent=(scan.res?'beeld '+scan.res+(scan.zoom>1?' zoom '+scan.zoom+'×':'')+' · ':'')+(scan.frames?scan.frames+' beelden · '+Math.round(scan.ms/scan.frames)+' ms/beeld · ':'')+(extra||'');}
+const grab=document.createElement('canvas'),work=document.createElement('canvas');
+/* Leest een stuk (sx,sy,sw,sh) van de bron, k keer vergroot. Kleine codes worden zo leesbaar.
+   Posities worden teruggerekend naar de bron. */
+async function decodeRegion(src,sx,sy,sw,sh,k){
+  const w=Math.round(sw*k),h=Math.round(sh*k);work.width=w;work.height=h;
+  const wx=work.getContext('2d',{willReadFrequently:true});wx.imageSmoothingEnabled=true;wx.imageSmoothingQuality='high';
+  const tg=performance.now();wx.drawImage(src,sx,sy,sw,sh,0,0,w,h);const img=wx.getImageData(0,0,w,h);scan.lastGrabMs=performance.now()-tg;
+  const res=await decode(img);
+  const m=pt=>({x:sx+pt.x/k,y:sy+pt.y/k});
+  res.forEach(r=>{const p=r.position;if(p)r.position={topLeft:m(p.topLeft),topRight:m(p.topRight),bottomRight:m(p.bottomRight),bottomLeft:m(p.bottomLeft)};});
+  return res;
+}
+/* Delen van het beeld: heel beeld + 4 overlappende kwarten (vergroot) */
+function zonesFor(W,H){
+  const ov=.18,z=[{n:'heel',sx:0,sy:0,sw:W,sh:H}];
+  for(let j=0;j<2;j++)for(let i=0;i<2;i++){const sw=W/2*(1+ov),sh=H/2*(1+ov);z.push({n:'deel'+(j*2+i+1),sx:i?W-sw:0,sy:j?H-sh:0,sw,sh});}
+  return z;
+}
+const zoomK=(sw,sh,target)=>Math.max(1,Math.min(2.5,target/Math.max(sw,sh)));
+function uniq(res){const s=new Set();return res.filter(r=>!s.has(r.text)&&s.add(r.text));}
+const LOGMAX=60;
+function logFrame(o){scan.log.push(o);if(scan.log.length>LOGMAX)scan.log.shift();}
+async function scanLoop(){
+  if(!scan.on)return;
+  const v=$('scVideo');
+  if(v.readyState>=2&&v.videoWidth&&!scan.busy){
+    scan.busy=true;
+    try{
+      const W=v.videoWidth,H=v.videoHeight;
+      // sneller: rechtstreeks het gewenste stuk uit de video halen, niet eerst het hele 4K-beeld kopiëren
+      const zones=zonesFor(W,H),z=zones[scan.frames%zones.length];
+      const k=z.n==='heel'?Math.min(1,1920/Math.max(W,H)):zoomK(z.sw,z.sh,1800);
+      const t0=performance.now();const res=await decodeRegion(v,z.sx,z.sy,z.sw,z.sh,k);const ms=performance.now()-t0;
+      scan.ms+=ms;scan.frames++;scan.res=W+'×'+H;scan.zoneHits[z.n]=(scan.zoneHits[z.n]||0)+res.length;
+      const {marks,nieuw}=handleResults(res);
+      logFrame({t:Math.round(performance.now()),W,H,zone:z.n,k:+k.toFixed(2),codes:res.length,nieuw,ms:Math.round(ms),grabMs:Math.round(scan.lastGrabMs||0)});
+      if(res.length||!scan.markAge||++scan.markAge>4){drawMarks(marks,W,H);scan.markAge=res.length?1:0;}
+      diag(res.length+' codes ('+z.n+')');
+    }catch(e){diag('fout: '+(e&&e.message||e));logFrame({fout:String(e&&e.message||e)});}
+    scan.busy=false;
+  }
+  scan.timer=setTimeout(scanLoop,40);
+}
+async function setZoom(z){
+  const t=scan.track;if(!t||!scan.caps||!scan.caps.zoom)return;
+  try{await t.applyConstraints({advanced:[{zoom:z}]});scan.zoom=z;$('scZoom').textContent='Zoom '+z+'×';}catch(e){logFrame({fout:'zoom '+e});}
+}
+/* Camera kiezen: veel Android-toestellen hebben meerdere lenzen achteraan; een groothoeklens
+   heeft vaak geen autofocus. We testen elke achtercamera en kiezen er een die kan scherpstellen. */
+const isBack=d=>/back|achter|rear|environment|omgeving/i.test(d.label||'');
+function camInfo(track){let c={},s={};try{c=track.getCapabilities?track.getCapabilities():{};}catch(e){}try{s=track.getSettings?track.getSettings():{};}catch(e){}
+  return {label:track.label,deviceId:s.deviceId,focusModes:c.focusMode||[],focusDistance:c.focusDistance||null,zoom:c.zoom||null,maxW:c.width&&c.width.max,maxH:c.height&&c.height.max};}
+const camScore=i=>(i.focusModes.includes('continuous')?100:i.focusModes.includes('single-shot')?60:i.focusDistance?40:0)+(/\b0\b/.test(i.label)?5:0)+Math.min(9,((i.maxW||0)*(i.maxH||0))/2e6);
+async function probeCams(){
+  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+  let back=devs.filter(isBack);if(!back.length)back=devs;
+  const out=[];
+  for(const d of back){
+    try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:d.deviceId}}});const t=s.getVideoTracks()[0];
+      const i=camInfo(t);i.deviceId=d.deviceId;i.label=d.label||i.label;out.push(i);s.getTracks().forEach(x=>x.stop());}
+    catch(e){out.push({label:d.label,deviceId:d.deviceId,fout:e&&e.name,focusModes:[]});}
+  }
+  return out;
+}
+async function startStream(deviceId){
+  if(scan.stream){scan.stream.getTracks().forEach(t=>t.stop());scan.stream=null;}
+  const base=deviceId?{deviceId:{exact:deviceId}}:{facingMode:{ideal:'environment'}};
+  try{scan.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:Object.assign({width:{ideal:3840},height:{ideal:2160}},base)});}
+  catch(e1){if(e1&&e1.name==='NotAllowedError')throw e1;scan.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:base});}
+  const t=scan.track=scan.stream.getVideoTracks()[0];
+  try{scan.caps=t.getCapabilities?t.getCapabilities():null;}catch(e){scan.caps=null;}
+  const fm=(scan.caps&&scan.caps.focusMode)||[];scan.focusApplied='geen';
+  try{
+    if(fm.includes('continuous')){await t.applyConstraints({advanced:[{focusMode:'continuous'}]});scan.focusApplied='continuous';}
+    else if(fm.includes('single-shot')){await t.applyConstraints({advanced:[{focusMode:'single-shot'}]});scan.focusApplied='single-shot';}
+    else if(scan.caps&&scan.caps.focusDistance){const fd=scan.caps.focusDistance,want=Math.min(fd.max,Math.max(fd.min,0.3));
+      await t.applyConstraints({advanced:[{focusMode:'manual',focusDistance:want}]});scan.focusApplied='manual '+want;}
+  }catch(e){scan.focusApplied='fout: '+(e&&e.name);}
+  try{scan.settings=t.getSettings?t.getSettings():null;}catch(e){}
+  scan.zoom=1;$('scZoom').hidden=!(scan.caps&&scan.caps.zoom&&scan.caps.zoom.max>=2);$('scZoom').textContent='Zoom 1×';
+  const v=$('scVideo');v.srcObject=scan.stream;await v.play().catch(()=>{});
+  const idx=scan.cams?scan.cams.findIndex(c=>c.deviceId===(scan.settings&&scan.settings.deviceId)):-1;
+  $('scCam').hidden=!(scan.cams&&scan.cams.length>1);$('scCam').textContent='Camera '+(idx+1)+'/'+(scan.cams?scan.cams.length:1);
+  return scan.focusApplied;
+}
+async function openScan(){
+  scan.feed=[];$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.res='';scan.log=[];scan.zoneHits={};scan.zoom=1;scan.caps=null;scan.settings=null;scan.track=null;
+  $('vScan').hidden=false;$('scZoom').hidden=true;$('scCam').hidden=true;scCountUpdate();$('scHint').hidden=false;$('scHint').textContent='Camera starten…';diag('');
+  $('scBoxes').getContext('2d').clearRect(0,0,9999,9999);
+  try{await loadZX();}catch(e){$('scHint').textContent=e.message;return;}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('scHint').textContent='Live camera werkt niet in deze browser. Gebruik de knop "Foto (scherper)".';return;}
+  try{
+    await startStream(null); // eerst toestemming vragen, daarna zijn de cameranamen zichtbaar
+    if(!scan.cams){$('scHint').textContent='Camera\'s testen…';scan.stream.getTracks().forEach(t=>t.stop());scan.stream=null;scan.cams=await probeCams();}
+    let id=ls.get('ot.cam',null);
+    if(!scan.cams.some(c=>c.deviceId===id)){const best=scan.cams.slice().sort((a,b)=>camScore(b)-camScore(a))[0];id=best&&best.deviceId;}
+    const f=await startStream(id);
+    if(f==='geen'||f.startsWith('fout'))$('scHint').textContent='Deze camera kan in de browser niet scherpstellen. Tik op "Camera" om een andere te proberen, of gebruik "Foto (scherper)".';
+    if(f==='geen'||f.startsWith('fout'))setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},7000);
+    else{$('scHint').textContent='Houd de telefoon zo dicht dat je ongeveer 4 à 6 labels in beeld hebt.';setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},3500);}
+    scan.on=true;scanLoop();
+  }catch(e){
+    $('scHint').textContent=e&&e.name==='NotAllowedError'?'Geen toegang tot de camera. Sta de camera toe voor deze site (instellingen van je browser) en probeer opnieuw, of gebruik "Foto (scherper)".':'Camera kon niet starten ('+(e&&e.name||'fout')+'). Gebruik "Foto (scherper)".';
+  }
+}
+function closeScan(){
+  scan.on=false;clearTimeout(scan.timer);
+  if(scan.stream){scan.stream.getTracks().forEach(t=>t.stop());scan.stream=null;}
+  $('scVideo').srcObject=null;$('vScan').hidden=true;render();
+  if(scan.found)toast(scan.found+' nieuwe slof(fen) gescand');
+}
+$('btnScan').onclick=openScan;
+$('scDone').onclick=closeScan;
+$('scCam').onclick=async()=>{if(!scan.cams||scan.cams.length<2)return;const cur0=scan.settings&&scan.settings.deviceId;let i=scan.cams.findIndex(c=>c.deviceId===cur0);
+  const nxt=scan.cams[(i+1)%scan.cams.length];ls.set('ot.cam',nxt.deviceId);const f=await startStream(nxt.deviceId);
+  $('scHint').hidden=false;$('scHint').textContent=(f==='geen'||f.startsWith('fout'))?'Deze camera stelt niet scherp. Probeer de volgende.':'Scherpstellen: '+f;setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},2500);};
+$('scZoom').onclick=()=>{const mx=Math.min(scan.caps.zoom.max,4);const nx=scan.zoom>=mx?1:Math.min(mx,scan.zoom+1);setZoom(nx);};
+/* Foto: heel beeld + 4 vergrote delen */
+async function readPhoto(src,W,H,progress){
+  const zones=zonesFor(W,H);let all=[];const per={};
+  for(let i=0;i<zones.length;i++){
+    const z=zones[i];progress&&progress(i+1,zones.length);
+    const k=z.n==='heel'?1:zoomK(z.sw,z.sh,3100);
+    const t0=performance.now();const r=await decodeRegion(src,z.sx,z.sy,z.sw,z.sh,k);
+    per[z.n]={codes:r.length,k:+k.toFixed(2),ms:Math.round(performance.now()-t0)};all=all.concat(r);
+    await new Promise(r=>setTimeout(r,0));
+  }
+  return {res:uniq(all),per};
+}
+$('scPhoto').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const wasOn=scan.on;scan.on=false;clearTimeout(scan.timer);
+  $('scHint').hidden=false;$('scHint').textContent='Foto lezen…';
+  try{
+    await loadZX();
+    const bmp=await createImageBitmap(f);const k=Math.min(1,4000/Math.max(bmp.width,bmp.height));
+    const w=Math.round(bmp.width*k),h=Math.round(bmp.height*k);grab.width=w;grab.height=h;
+    const gx=grab.getContext('2d',{willReadFrequently:true});gx.drawImage(bmp,0,0,w,h);
+    const t0=performance.now();
+    const {res,per}=await readPhoto(grab,w,h,(i,n)=>{$('scHint').textContent='Foto lezen… '+i+'/'+n;});
+    const {marks,nieuw}=handleResults(res);
+    $('scVideo').srcObject=null;drawMarks(marks,w,h);
+    const cx=$('scBoxes').getContext('2d');cx.globalCompositeOperation='destination-over';cx.drawImage(grab,0,0);cx.globalCompositeOperation='source-over';
+    $('scHint').hidden=true;
+    feedPush(nieuw?'ok':'', 'Foto: '+res.length+' codes gelezen, '+nieuw+' nieuw');
+    const ms=Math.round(performance.now()-t0);
+    diag('foto '+bmp.width+'×'+bmp.height+' · '+ms+' ms · '+res.length+' codes');
+    scan.lastPhoto={orig:bmp.width+'×'+bmp.height,gelezen:w+'×'+h,ms,codes:res.length,nieuw,perDeel:per};
+    logFrame(Object.assign({foto:true},scan.lastPhoto));
+    if(wasOn&&scan.stream){setTimeout(()=>{$('scVideo').srcObject=scan.stream;$('scVideo').play().catch(()=>{});scan.on=true;scanLoop();},2500);}
+  }catch(x){$('scHint').textContent='Foto kon niet gelezen worden: '+(x&&x.message||x);}
+});
+/* Diagnoserapport: echte gegevens + het laatste beeld, om te delen */
+let repFiles=[],repJson='';
+async function buildReport(){
+  const rep={app:'ordertelling',tijd:new Date().toISOString(),browser:navigator.userAgent,scherm:innerWidth+'×'+innerHeight+' @'+devicePixelRatio,
+    camera:{gekozen:scan.track&&scan.track.label,scherpstellen:scan.focusApplied,alleCameras:scan.cams||null,instellingen:scan.settings,mogelijkheden:scan.caps,zoom:scan.zoom},
+    beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandDezeScan:scan.found,gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
+    laatsteFoto:scan.lastPhoto||null,log:scan.log.slice(-40)};
+  const vv=$('scVideo');if(scan.on&&vv.videoWidth){grab.width=vv.videoWidth;grab.height=vv.videoHeight;grab.getContext('2d').drawImage(vv,0,0);}
+  repJson=JSON.stringify(rep);
+  const d=new Date(),st=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join('');
+  repFiles=[new File([repJson],'scan-rapport-'+st+'.json',{type:'application/json'})];
+  if(grab.width){const bl=await new Promise(r=>grab.toBlob(r,'image/jpeg',.9));if(bl)repFiles.push(new File([bl],'scan-beeld-'+st+'.jpg',{type:'image/jpeg'}));}
+}
+function repStatus(t){$('repStatus').textContent=t;}
+async function shareReport(){
+  await buildReport();
+  $('repText').value=repJson;repStatus('Kies hieronder hoe je het rapport doorstuurt.');
+  $('dRep').showModal();
+}
+$('repCopy').onclick=async()=>{
+  let ok=false;try{await navigator.clipboard.writeText(repJson);ok=true;}catch(e){}
+  if(!ok){try{const t=$('repText');t.focus();t.select();t.setSelectionRange(0,t.value.length);ok=document.execCommand('copy');}catch(e){}}
+  repStatus(ok?'Gekopieerd. Plak het in een bericht (bv. WhatsApp): lang drukken in het tekstvak en Plakken kiezen.':'Kopiëren lukte niet automatisch. Druk lang op de tekst hierboven, kies "Alles selecteren" en dan "Kopiëren".');
+};
+$('repShareTxt').onclick=async()=>{
+  if(!navigator.share){repStatus('Delen wordt niet ondersteund in deze browser. Gebruik "Kopieer".');return;}
+  try{await navigator.share({title:'Scan-rapport',text:repJson});repStatus('Gedeeld.');}
+  catch(e){repStatus(e&&e.name==='AbortError'?'Delen geannuleerd.':'Delen lukte niet ('+(e&&e.name)+'). Gebruik "Kopieer".');}
+};
+$('repShareImg').onclick=async()=>{
+  const img=repFiles.filter(f=>f.type==='image/jpeg');
+  if(!img.length){repStatus('Geen camerabeeld beschikbaar.');return;}
+  try{if(navigator.canShare&&navigator.canShare({files:img})){await navigator.share({files:img,title:'Scan-beeld'});repStatus('Beeld gedeeld.');return;}}
+  catch(e){if(e&&e.name==='AbortError'){repStatus('Delen geannuleerd.');return;}}
+  const f=img[0],a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();
+  repStatus('Beeld gedownload als '+f.name+'.');
+};
+$('repClose').onclick=()=>$('dRep').close();
+$('scReport').onclick=shareReport;
+window.__ot={parseCode,addScan,handleResults,decode,loadZX,readPhoto,zonesFor,get scan(){return scan;},get cur(){return cur;}};
 
 /* ---------- opgeslagen tellingen ---------- */
 const fmtTime=ms=>new Date(ms).toLocaleString('nl-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -349,6 +661,7 @@ $('btnReopen').onclick=()=>{const s=openSaved;startCount({info:{factuurnr:s.fact
 function summary(){const s=openSaved;
   const lines=['Telling factuur '+s.factuurnr+(s.geleverd?' (geleverd '+s.geleverd+')':''),'Opgeslagen '+fmtTime(s.savedAt)+' — '+s.geteld+'/'+s.regels+' regels geteld, '+s.colliGeteld+'/'+s.colli+' colli',''];
   const pr=s.rows.filter(r=>r.st!==1);if(!pr.length)lines.push('Alles geleverd zoals op de factuur ✅');else{lines.push('Aandachtspunten:');pr.forEach(r=>lines.push((r.st===2?'⚠️ ':'⬜ niet geteld: ')+r.aantal+' '+r.eenheid+'  '+r.omschrijving+(r.st===2?' → geteld: '+r.n:'')));}
+  if(s.extra&&s.extra.length){lines.push('','Geleverd maar niet op de factuur:');s.extra.forEach(x=>lines.push('❓ '+extraTxt(x)));}
   return lines.join('\n');}
 $('btnCopy').onclick=async()=>{try{await navigator.clipboard.writeText(summary());toast('Overzicht gekopieerd');}catch(x){toast('Kopiëren lukt niet');}};
 $('btnShare').onclick=async()=>{const t=summary();
