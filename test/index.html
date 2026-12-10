@@ -344,7 +344,7 @@ $('btnResume').onclick=()=>{const d=ls.get('ot.draft',null);if(d)startCount(d);}
 /* ---------- tellen ---------- */
 $('list').addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.closest('li').dataset.i;const r=cur.rows[i];
-  if(b.dataset.a==='t'){r.st=r.st?0:1;r.n=null;saveDraft();render();if(filter==='all'){const el=document.querySelector(`li[data-i="${i}"] .dot`);el&&el.focus({preventScroll:true});}}
+  if(b.dataset.a==='t'){if(r.st){r.st=0;forgetScans(r);}else r.st=1;r.n=null;saveDraft();render();if(filter==='all'){const el=document.querySelector(`li[data-i="${i}"] .dot`);el&&el.focus({preventScroll:true});}}
   else openDiff(i);
 });
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));render();});
