@@ -111,15 +111,17 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
 #vScan .top b{color:var(--hi);font:700 22px "Barlow Condensed",sans-serif}
 .cam{position:relative;flex:1;overflow:hidden;background:#111}
 .cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.cam .hint{position:absolute;left:0;right:0;top:40%;text-align:center;padding:0 20px;color:#ddd}
+.cam .hint{position:absolute;left:0;right:0;top:54%;text-align:center;padding:0 20px;color:#ddd}
 .scanpanel{background:#1f2124;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
-.feed{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;min-height:84px;font-size:15px}
-.feed li{background:#2f3237;border-radius:8px;padding:5px 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.feed{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;grid-auto-rows:34px;height:148px;overflow:hidden;align-content:start;font-size:15px}
+.feed li{background:#2f3237;border-radius:8px;padding:0 10px;line-height:34px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.feed li.box{background:none;color:#c9cbcf;text-align:center}
+.nextbox{position:absolute;right:12px;top:36%;z-index:2;min-width:96px;padding:12px 14px;border-radius:18px;border:2px solid var(--hi);background:rgb(0 0 0/.7);color:#fff;font:700 26px/1.05 "Barlow Condensed",sans-serif;text-align:center}.nextbox:active{background:var(--hi);color:var(--hiink)}
 .feed li.ok{border-left:6px solid var(--hi)}.feed li.full{background:#4a4210}.feed li.bad{border-left:6px solid var(--warn)}
 .scanacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .scanacts .btn{background:#2f3237;border-color:#4a4e55;color:#fff}.scanacts .btn.main{background:var(--hi);color:var(--hiink)}
-.sesbadge{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgb(0 0 0/.65);border:2px solid var(--hi);border-radius:18px;padding:6px 18px;text-align:center;line-height:1;pointer-events:none}
+.sesbadge{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgb(0 0 0/.65);border:2px solid var(--hi);border-radius:18px;padding:6px 18px;text-align:center;line-height:1;cursor:pointer;z-index:2}
 .sesbadge b{display:block;font:700 44px 'Barlow Condensed',sans-serif;color:var(--hi)}.sesbadge span{font-size:13px;color:#ddd}
+.sesbadge.ok{border-color:#2fb344;background:rgb(20 90 35/.85)}.sesbadge.ok b{color:#7dff95}.sesbadge.over{border-color:var(--warn)}.sesbadge.over b{color:var(--warn)}.sesbadge b small{font-size:30px;color:#ddd}
 .sesbadge.pulse{animation:sespulse .35s}@keyframes sespulse{40%{transform:translateX(-50%) scale(1.25)}}
 #vScan .top .tot{font-size:15px;color:#c9cbcf}#vScan .top .tot b{font-size:20px}
 .diag{font-size:11px;color:#8a8d92;margin-top:6px;text-align:center}
@@ -191,10 +193,15 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
   <div class="step"><button class="btn" id="dMin" aria-label="Eén minder">−</button><input id="dVal" type="number" inputmode="numeric" min="0"><button class="btn" id="dPlus" aria-label="Eén meer">+</button></div>
   <div class="acts"><button class="btn main" id="diffOk">Bewaar dit aantal</button><button class="btn" id="diffClear">Vinkje en afwijking wissen</button><button class="btn" id="diffCancel">Annuleren</button></div>
 </dialog>
+<dialog id="dExp"><h3 id="expT">Hoeveel zitten er in deze doos?</h3>
+  <p class="note">Tel met je ogen (rijen × kolommen per laag). De teller wordt groen als de camera hetzelfde aantal heeft.</p>
+  <div class="step"><button class="btn" id="eMin" aria-label="Eén minder">−</button><input id="eVal" type="number" inputmode="numeric" min="0"><button class="btn" id="ePlus" aria-label="Eén meer">+</button></div>
+  <div class="acts"><button class="btn main" id="expOk">Bewaar</button><button class="btn" id="expClear">Aantal wissen</button><button class="btn" id="expCancel">Annuleren</button></div>
+</dialog>
 <dialog id="dAsk"><h3 id="askT"></h3><p id="askP"></p><div class="acts" id="askActs"></div></dialog>
 <div id="vScan" hidden>
   <div class="top"><h3>Scannen</h3><span class="tot">totaal <b id="scCount">0</b></span></div>
-  <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="sesbadge" id="scSes"><b id="scSesN">0</b><span>deze scan</span></div><div class="hint" id="scHint">Camera starten…</div><button class="zoombtn" id="scZoom" hidden>Zoom 1×</button><button class="zoombtn" id="scCam" style="right:auto;left:12px" hidden>Camera</button></div>
+  <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="sesbadge" id="scSes"><b id="scSesN">0</b><span id="scSesL">doos 1</span></div><button class="nextbox" id="scNext">Next<br>box</button><div class="hint" id="scHint">Camera starten…</div><button class="zoombtn" id="scZoom" hidden>Zoom 1×</button><button class="zoombtn" id="scCam" style="right:auto;left:12px" hidden>Camera</button></div>
   <div class="scanpanel">
     <ul class="feed" id="scFeed"></ul>
     <div class="scanacts">
@@ -426,7 +433,8 @@ function beep(ok){
     o.frequency.value=ok?1400:500;g.gain.value=.15;o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+(ok?.08:.2));}catch(e){}
   try{navigator.vibrate&&navigator.vibrate(ok?40:[60,40,60]);}catch(e){}
 }
-function scCountUpdate(pulse){$('scCount').textContent=Object.keys(cur.scans||{}).length;$('scSesN').textContent=scan.found||0;
+function scCountUpdate(pulse){$('scCount').textContent=Object.keys(cur.scans||{}).length;const n=scan.boxN||0,e=scan.boxExp;$('scSesN').innerHTML=e?n+'<small> / '+e+'</small>':n;$('scSesL').textContent='doos '+(scan.box||1)+(e?(n===e?' · compleet':n>e?' · te veel':' · nog '+(e-n)):' · tik = aantal');
+  $('scSes').classList.toggle('ok',!!e&&n===e);$('scSes').classList.toggle('over',!!e&&n>e);
   if(pulse){const b=$('scSes');b.classList.remove('pulse');void b.offsetWidth;b.classList.add('pulse');}}
 function feedPush(cls,txt){scan.feed.unshift({cls,txt});scan.feed=scan.feed.slice(0,4);$('scFeed').innerHTML=scan.feed.map(f=>`<li class="${f.cls}">${esc(f.txt)}</li>`).join('');}
 function rawLog(r,c){const t=String(r.text);if(scan.raw.some(x=>x.tekst===t))return;if(scan.raw.length>=25)return;
@@ -446,7 +454,7 @@ function handleResults(res){
     else{const row=a.row,full=row.sc===row.aantal,over=row.sc>row.aantal;
       feedPush(full?'full ok':'ok',(over?'⚠ te veel: ':full?'✔ ':'')+row.omschrijving+' — '+row.sc+'/'+row.aantal);beep(!over);}
   });
-  if(nieuw){scan.found+=nieuw;saveDraft();scCountUpdate(true);}
+  if(nieuw){scan.found+=nieuw;scan.boxN=(scan.boxN||0)+nieuw;saveDraft();scCountUpdate(true);if(scan.boxExp&&scan.boxN===scan.boxExp){feedPush('full ok','✔ Doos '+scan.box+' compleet: '+scan.boxN+' van '+scan.boxExp+' – tik op Next box');try{navigator.vibrate&&navigator.vibrate([80,60,80]);}catch(e){}}}
   return {marks,nieuw};
 }
 function drawMarks(marks,w,h){
@@ -558,7 +566,7 @@ async function startStream(deviceId){
   return scan.focusApplied;
 }
 async function openScan(){
-  scan.feed=[];scan.seen=new Set();$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.res='';scan.log=[];scan.zoneHits={};scan.zoom=1;scan.caps=null;scan.settings=null;scan.track=null;
+  scan.feed=[];scan.seen=new Set();$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.box=1;scan.boxN=0;scan.boxExp=0;scan.boxes=[];scan.res='';scan.log=[];scan.zoneHits={};scan.zoom=1;scan.caps=null;scan.settings=null;scan.track=null;
   $('vScan').hidden=false;$('scZoom').hidden=true;$('scCam').hidden=true;scCountUpdate();$('scHint').hidden=false;$('scHint').textContent='Camera starten…';diag('');
   $('scBoxes').getContext('2d').clearRect(0,0,9999,9999);
   try{await loadZX();}catch(e){$('scHint').textContent=e.message;return;}
@@ -585,6 +593,15 @@ function closeScan(){
 }
 $('btnScan').onclick=openScan;
 $('scDone').onclick=closeScan;
+$('scSes').onclick=()=>{$('expT').textContent='Hoeveel zitten er in doos '+(scan.box||1)+'?';$('eVal').value=scan.boxExp||'';$('dExp').showModal();setTimeout(()=>$('eVal').focus(),50);};
+$('eMin').onclick=()=>{$('eVal').value=Math.max(0,(+$('eVal').value||0)-1);};
+$('ePlus').onclick=()=>{$('eVal').value=(+$('eVal').value||0)+1;};
+$('expOk').onclick=()=>{const v=Math.max(0,Math.round(+$('eVal').value||0));scan.boxExp=v;$('dExp').close();scCountUpdate(true);if(v&&scan.boxN===v)beep(true);};
+$('eVal').onkeydown=e=>{if(e.key==='Enter')$('expOk').click();};
+$('expClear').onclick=()=>{scan.boxExp=0;$('dExp').close();scCountUpdate();};
+$('expCancel').onclick=()=>$('dExp').close();
+$('scNext').onclick=()=>{const n=scan.boxN||0;scan.boxes.push({doos:scan.box,sloffen:n,verwacht:scan.boxExp||null,tijd:new Date().toISOString()});scan.box++;scan.boxN=0;const ex=scan.boxExp;scan.boxExp=0;
+  scan.feed=[];feedPush('box','Doos '+(scan.box-1)+': '+n+(ex?' van '+ex:'')+' gescand · nu doos '+scan.box);scCountUpdate(true);beep(true);};
 $('scCam').onclick=async()=>{if(!scan.cams||scan.cams.length<2)return;const cur0=scan.settings&&scan.settings.deviceId;let i=scan.cams.findIndex(c=>c.deviceId===cur0);
   const nxt=scan.cams[(i+1)%scan.cams.length];ls.set('ot.cam',nxt.deviceId);const f=await startStream(nxt.deviceId);
   $('scHint').hidden=false;$('scHint').textContent=(f==='geen'||f.startsWith('fout'))?'Deze camera stelt niet scherp. Probeer de volgende.':'Scherpstellen: '+f;setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},2500);};
@@ -629,7 +646,7 @@ let repFiles=[],repJson='';
 async function buildReport(){
   const rep={app:'ordertelling',tijd:new Date().toISOString(),browser:navigator.userAgent,scherm:innerWidth+'×'+innerHeight+' @'+devicePixelRatio,
     camera:{gekozen:scan.track&&scan.track.label,scherpstellen:scan.focusApplied,alleCameras:scan.cams||null,instellingen:scan.settings,mogelijkheden:scan.caps,zoom:scan.zoom},
-    beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandDezeScan:scan.found,gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
+    beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandDezeScan:scan.found,dozen:(scan.boxes||[]).concat([{doos:scan.box,sloffen:scan.boxN,verwacht:scan.boxExp||null,bezig:true}]),gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
     laatsteFoto:scan.lastPhoto||null,gelezenCodes:scan.raw,ophaalMethode:scan.grabM,ophaalTijden:scan.grabT,log:scan.log.slice(-40)};
   const vv=$('scVideo');if(scan.on&&vv.videoWidth){grab.width=vv.videoWidth;grab.height=vv.videoHeight;grab.getContext('2d').drawImage(vv,0,0);}
   repJson=JSON.stringify(rep);
