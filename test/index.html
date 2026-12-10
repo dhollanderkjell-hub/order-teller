@@ -111,11 +111,11 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
 #vScan .top b{color:var(--hi);font:700 22px "Barlow Condensed",sans-serif}
 .cam{position:relative;flex:1;overflow:hidden;background:#111}
 .cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.cam .hint{position:absolute;left:0;right:0;top:54%;text-align:center;padding:0 20px;color:#ddd}
+.cam .hint{position:absolute;left:0;right:0;top:62%;text-align:center;padding:0 20px;color:#ddd}
 .scanpanel{background:#1f2124;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
 .feed{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;grid-auto-rows:34px;height:148px;overflow:hidden;align-content:start;font-size:15px}
 .feed li{background:#2f3237;border-radius:8px;padding:0 10px;line-height:34px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.feed li.box{background:none;color:#c9cbcf;text-align:center}
-.nextbox{position:absolute;right:12px;top:36%;z-index:2;min-width:96px;padding:12px 14px;border-radius:18px;border:2px solid var(--hi);background:rgb(0 0 0/.7);color:#fff;font:700 26px/1.05 "Barlow Condensed",sans-serif;text-align:center}.nextbox:active{background:var(--hi);color:var(--hiink)}
+.nextbox{position:absolute;right:12px;top:30%;z-index:2;min-width:96px;padding:12px 14px;border-radius:18px;border:2px solid var(--hi);background:rgb(0 0 0/.7);color:#fff;font:700 26px/1.05 "Barlow Condensed",sans-serif;text-align:center}.nextbox:active{background:var(--hi);color:var(--hiink)}
 .feed li.ok{border-left:6px solid var(--hi)}.feed li.full{background:#4a4210}.feed li.bad{border-left:6px solid var(--warn)}
 .scanacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .scanacts .btn{background:#2f3237;border-color:#4a4e55;color:#fff}.scanacts .btn.main{background:var(--hi);color:var(--hiink)}
@@ -565,6 +565,12 @@ async function startStream(deviceId){
   $('scCam').hidden=!(scan.cams&&scan.cams.length>1);$('scCam').textContent='Camera '+(idx+1)+'/'+(scan.cams?scan.cams.length:1);
   return scan.focusApplied;
 }
+async function startRetry(id){
+  for(let i=0;;i++){
+    try{return await startStream(id);}
+    catch(e){if(e&&e.name==='NotReadableError'&&i<3&&!$('vScan').hidden){logFrame({fout:'camera bezet, poging '+(i+1)});$('scHint').hidden=false;$('scHint').textContent='Camera is bezet… opnieuw proberen ('+(i+1)+'/3)';await new Promise(r=>setTimeout(r,1500));continue;}throw e;}
+  }
+}
 async function openScan(){
   scan.feed=[];scan.seen=new Set();$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.box=1;scan.boxN=0;scan.boxExp=0;scan.boxes=[];scan.res='';scan.log=[];scan.zoneHits={};scan.zoom=1;scan.caps=null;scan.settings=null;scan.track=null;
   $('vScan').hidden=false;$('scZoom').hidden=true;$('scCam').hidden=true;scCountUpdate();$('scHint').hidden=false;$('scHint').textContent='Camera starten…';diag('');
@@ -572,17 +578,17 @@ async function openScan(){
   try{await loadZX();}catch(e){$('scHint').textContent=e.message;return;}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('scHint').textContent='Live camera werkt niet in deze browser. Gebruik de knop "Foto (scherper)".';return;}
   try{
-    await startStream(null); // eerst toestemming vragen, daarna zijn de cameranamen zichtbaar
+    await startRetry(null); // eerst toestemming vragen, daarna zijn de cameranamen zichtbaar
     if(!scan.cams){$('scHint').textContent='Camera\'s testen…';scan.stream.getTracks().forEach(t=>t.stop());scan.stream=null;scan.cams=await probeCams();}
     let id=ls.get('ot.cam',null);
     if(!scan.cams.some(c=>c.deviceId===id)){const best=scan.cams.slice().sort((a,b)=>camScore(b)-camScore(a))[0];id=best&&best.deviceId;}
-    const f=await startStream(id);
+    const f=await startRetry(id);if($('vScan').hidden){closeScan();return;}
     if(f==='geen'||f.startsWith('fout'))$('scHint').textContent='Deze camera kan in de browser niet scherpstellen. Tik op "Camera" om een andere te proberen, of gebruik "Foto (scherper)".';
     if(f==='geen'||f.startsWith('fout'))setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},7000);
     else{$('scHint').textContent='Houd de telefoon zo dicht dat je ongeveer 4 à 6 labels in beeld hebt.';setTimeout(()=>{if(scan.on)$('scHint').hidden=true;},3500);}
     scan.on=true;scanLoop();
   }catch(e){
-    $('scHint').textContent=e&&e.name==='NotAllowedError'?'Geen toegang tot de camera. Sta de camera toe voor deze site (instellingen van je browser) en probeer opnieuw, of gebruik "Foto (scherper)".':'Camera kon niet starten ('+(e&&e.name||'fout')+'). Gebruik "Foto (scherper)".';
+    $('scHint').textContent=e&&e.name==='NotAllowedError'?'Geen toegang tot de camera. Sta de camera toe voor deze site (instellingen van je browser) en probeer opnieuw, of gebruik "Foto (scherper)".':e&&e.name==='NotReadableError'?'De camera is bezet door iets anders: een telefoongesprek, een andere app, of deze app in een ander tabblad. Sluit dat, tik op Klaar en open Scannen opnieuw. Of gebruik "Foto (scherper)".':'Camera kon niet starten ('+(e&&e.name||'fout')+'). Gebruik "Foto (scherper)".';
   }
 }
 function closeScan(){
