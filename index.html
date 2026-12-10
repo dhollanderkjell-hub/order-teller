@@ -344,7 +344,7 @@ $('btnResume').onclick=()=>{const d=ls.get('ot.draft',null);if(d)startCount(d);}
 /* ---------- tellen ---------- */
 $('list').addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.closest('li').dataset.i;const r=cur.rows[i];
-  if(b.dataset.a==='t'){r.st=r.st?0:1;r.n=null;saveDraft();render();if(filter==='all'){const el=document.querySelector(`li[data-i="${i}"] .dot`);el&&el.focus({preventScroll:true});}}
+  if(b.dataset.a==='t'){if(r.st){r.st=0;forgetScans(r);}else r.st=1;r.n=null;saveDraft();render();if(filter==='all'){const el=document.querySelector(`li[data-i="${i}"] .dot`);el&&el.focus({preventScroll:true});}}
   else openDiff(i);
 });
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));render();});
@@ -388,7 +388,8 @@ function parseCode(t){
   t=String(t||'').replace(/^\]d2/,'');let g=null,s=null,m;
   if(m=t.match(/\(01\)\s*(\d{14})/)){g=m[1];const m2=t.match(/\(21\)\s*([^()\x1d\s]+)/);s=m2&&m2[1];}
   else if(/^01\d{14}/.test(t)){g=t.slice(2,16);const m2=t.slice(16).match(/^21([^\x1d]+)/);s=m2&&m2[1];}
-  if(!g)return null;
+  if(!g){const d=t.replace(/\D/g,'');const eans=cur?[...new Set(cur.rows.map(r=>gkey(r.ean)).filter(e=>e.length>=8))]:[];
+    const hit=eans.find(e=>d.includes(e.padStart(13,'0'))||d.includes(e));if(!hit)return null;return {g:hit,key:'x|'+t,alt:true};}
   return {g:gkey(g),key:g+'|'+(s||t)};
 }
 function knownName(g){const l=ls.get('ot.saved',[]);for(const s of l){const r=(s.rows||[]).find(r=>gkey(r.ean)===g);if(r)return r.omschrijving;}return '';}
@@ -418,7 +419,7 @@ async function decode(imgData){
   const res=await ZXingWASM.readBarcodes(imgData,ZX_OPT);
   return res.filter(r=>r.isValid&&r.text);
 }
-let scan={cams:null,focusApplied:'',on:false,stream:null,timer:0,frames:0,ms:0,found:0,feed:[],busy:false,log:[],zoneHits:{},zoom:1};
+let scan={cams:null,focusApplied:'',on:false,stream:null,timer:0,frames:0,ms:0,found:0,feed:[],busy:false,log:[],raw:[],seen:new Set(),grabM:null,grabT:{},zoneHits:{},zoom:1};
 let audioCtx=null;
 function beep(ok){
   try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();
@@ -428,15 +429,19 @@ function beep(ok){
 function scCountUpdate(pulse){$('scCount').textContent=Object.keys(cur.scans||{}).length;$('scSesN').textContent=scan.found||0;
   if(pulse){const b=$('scSes');b.classList.remove('pulse');void b.offsetWidth;b.classList.add('pulse');}}
 function feedPush(cls,txt){scan.feed.unshift({cls,txt});scan.feed=scan.feed.slice(0,4);$('scFeed').innerHTML=scan.feed.map(f=>`<li class="${f.cls}">${esc(f.txt)}</li>`).join('');}
+function rawLog(r,c){const t=String(r.text);if(scan.raw.some(x=>x.tekst===t))return;if(scan.raw.length>=25)return;
+  scan.raw.push({tekst:t.replace(/\x1d/g,'<GS>'),formaat:r.format||'',herkend:c?(c.alt?'EAN in tekst':'GS1'):'nee',ean:c?c.g:null});}
 function handleResults(res){
   let nieuw=0;const marks=[];
   res.forEach(r=>{
-    const c=parseCode(r.text);if(!c){marks.push({p:r.position,col:'#888'});return;}
+    const c=parseCode(r.text);rawLog(r,c);
+    if(!c){marks.push({p:r.position,col:'#888'});if(!scan.seen.has('?'+r.text)){scan.seen.add('?'+r.text);feedPush('bad','Code niet herkend (niet op factuur gevonden) – vink met de hand af');beep(false);}return;}
     const a=addScan(c);
+    if(a.status==='dup'&&!scan.seen.has(c.key)){scan.seen.add(c.key);const row=cur.rows.find(x=>gkey(x.ean)===c.g);feedPush('','Al gescand: '+(row?row.omschrijving:'code '+c.g));}
     const onInv=cur.rows.some(x=>gkey(x.ean)===c.g);
     marks.push({p:r.position,col:onInv?'#ffd60a':'#e8590c'});
     if(a.status!=='new')return;
-    nieuw++;
+    scan.seen.add(c.key);nieuw++;
     if(a.extra){const nm=knownName(c.g);feedPush('bad','Niet op factuur: '+(nm||'code '+c.g));beep(false);}
     else{const row=a.row,full=row.sc===row.aantal,over=row.sc>row.aantal;
       feedPush(full?'full ok':'ok',(over?'⚠ te veel: ':full?'✔ ':'')+row.omschrijving+' — '+row.sc+'/'+row.aantal);beep(!over);}
@@ -450,13 +455,30 @@ function drawMarks(marks,w,h){
   marks.forEach(m=>{const p=m.p;if(!p)return;cx.strokeStyle=m.col;cx.beginPath();cx.moveTo(p.topLeft.x,p.topLeft.y);cx.lineTo(p.topRight.x,p.topRight.y);cx.lineTo(p.bottomRight.x,p.bottomRight.y);cx.lineTo(p.bottomLeft.x,p.bottomLeft.y);cx.closePath();cx.stroke();});
 }
 function diag(extra){$('scDiag').textContent=(scan.res?'beeld '+scan.res+(scan.zoom>1?' zoom '+scan.zoom+'×':'')+' · ':'')+(scan.frames?scan.frames+' beelden · '+Math.round(scan.ms/scan.frames)+' ms/beeld · ':'')+(extra||'');}
-const grab=document.createElement('canvas'),work=document.createElement('canvas');
+const grab=document.createElement('canvas'),work=document.createElement('canvas'),workG=document.createElement('canvas');
+/* Drie manieren om een stuk camerabeeld op te halen. Welke het snelst is verschilt per telefoon:
+   de app meet ze bij de eerste beelden en onthoudt de snelste op dit toestel. */
+const GRABS=['cpu','gpu','bitmap'];
+async function grabWith(m,src,sx,sy,sw,sh,w,h){
+  if(m==='bitmap'&&window.createImageBitmap){
+    const bmp=await createImageBitmap(src,Math.round(sx),Math.round(sy),Math.round(sw),Math.round(sh),{resizeWidth:w,resizeHeight:h,resizeQuality:'high'});
+    work.width=w;work.height=h;const wx=work.getContext('2d',{willReadFrequently:true});wx.drawImage(bmp,0,0);bmp.close&&bmp.close();return wx.getImageData(0,0,w,h);}
+  const cv=m==='gpu'?workG:work;cv.width=w;cv.height=h;
+  const cx=m==='gpu'?cv.getContext('2d'):cv.getContext('2d',{willReadFrequently:true});cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
+  cx.drawImage(src,sx,sy,sw,sh,0,0,w,h);return cx.getImageData(0,0,w,h);
+}
+function pickGrab(){if(scan.grabM)return scan.grabM;const saved=ls.get('ot.grab',null);if(GRABS.includes(saved)){scan.grabM=saved;scan.grabT.bewaard=saved;return saved;}
+  return GRABS.find(m=>(scan.grabT[m]||[]).length<3)||'cpu';}
+function chooseGrab(){if(!GRABS.every(m=>(scan.grabT[m]||[]).length>=3))return;
+  const med=a=>a.slice().sort((x,y)=>x-y)[1];let best='cpu';GRABS.forEach(m=>{if(med(scan.grabT[m])<med(scan.grabT[best]))best=m;});
+  scan.grabM=best;ls.set('ot.grab',best);}
 /* Leest een stuk (sx,sy,sw,sh) van de bron, k keer vergroot. Kleine codes worden zo leesbaar.
    Posities worden teruggerekend naar de bron. */
 async function decodeRegion(src,sx,sy,sw,sh,k){
-  const w=Math.round(sw*k),h=Math.round(sh*k);work.width=w;work.height=h;
-  const wx=work.getContext('2d',{willReadFrequently:true});wx.imageSmoothingEnabled=true;wx.imageSmoothingQuality='high';
-  const tg=performance.now();wx.drawImage(src,sx,sy,sw,sh,0,0,w,h);const img=wx.getImageData(0,0,w,h);scan.lastGrabMs=performance.now()-tg;
+  const w=Math.round(sw*k),h=Math.round(sh*k);
+  const isVid=src instanceof HTMLVideoElement,m0=isVid?pickGrab():'cpu';
+  const tg=performance.now();const img=await grabWith(m0,src,sx,sy,sw,sh,w,h);const gt=performance.now()-tg;scan.lastGrabMs=gt;scan.lastGrabM=m0;
+  if(isVid&&!scan.grabM){(scan.grabT[m0]=scan.grabT[m0]||[]).push(Math.round(gt));chooseGrab();}
   const res=await decode(img);
   const m=pt=>({x:sx+pt.x/k,y:sy+pt.y/k});
   res.forEach(r=>{const p=r.position;if(p)r.position={topLeft:m(p.topLeft),topRight:m(p.topRight),bottomRight:m(p.bottomRight),bottomLeft:m(p.bottomLeft)};});
@@ -485,7 +507,7 @@ async function scanLoop(){
       const t0=performance.now();const res=await decodeRegion(v,z.sx,z.sy,z.sw,z.sh,k);const ms=performance.now()-t0;
       scan.ms+=ms;scan.frames++;scan.res=W+'×'+H;scan.zoneHits[z.n]=(scan.zoneHits[z.n]||0)+res.length;
       const {marks,nieuw}=handleResults(res);
-      logFrame({t:Math.round(performance.now()),W,H,zone:z.n,k:+k.toFixed(2),codes:res.length,nieuw,ms:Math.round(ms),grabMs:Math.round(scan.lastGrabMs||0)});
+      logFrame({t:Math.round(performance.now()),W,H,zone:z.n,k:+k.toFixed(2),codes:res.length,nieuw,ms:Math.round(ms),grabMs:Math.round(scan.lastGrabMs||0),m:scan.lastGrabM});
       if(res.length||!scan.markAge||++scan.markAge>4){drawMarks(marks,W,H);scan.markAge=res.length?1:0;}
       diag(res.length+' codes ('+z.n+')');
     }catch(e){diag('fout: '+(e&&e.message||e));logFrame({fout:String(e&&e.message||e)});}
@@ -536,7 +558,7 @@ async function startStream(deviceId){
   return scan.focusApplied;
 }
 async function openScan(){
-  scan.feed=[];$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.res='';scan.log=[];scan.zoneHits={};scan.zoom=1;scan.caps=null;scan.settings=null;scan.track=null;
+  scan.feed=[];scan.seen=new Set();$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.res='';scan.log=[];scan.zoneHits={};scan.zoom=1;scan.caps=null;scan.settings=null;scan.track=null;
   $('vScan').hidden=false;$('scZoom').hidden=true;$('scCam').hidden=true;scCountUpdate();$('scHint').hidden=false;$('scHint').textContent='Camera starten…';diag('');
   $('scBoxes').getContext('2d').clearRect(0,0,9999,9999);
   try{await loadZX();}catch(e){$('scHint').textContent=e.message;return;}
@@ -608,7 +630,7 @@ async function buildReport(){
   const rep={app:'ordertelling',tijd:new Date().toISOString(),browser:navigator.userAgent,scherm:innerWidth+'×'+innerHeight+' @'+devicePixelRatio,
     camera:{gekozen:scan.track&&scan.track.label,scherpstellen:scan.focusApplied,alleCameras:scan.cams||null,instellingen:scan.settings,mogelijkheden:scan.caps,zoom:scan.zoom},
     beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandDezeScan:scan.found,gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
-    laatsteFoto:scan.lastPhoto||null,log:scan.log.slice(-40)};
+    laatsteFoto:scan.lastPhoto||null,gelezenCodes:scan.raw,ophaalMethode:scan.grabM,ophaalTijden:scan.grabT,log:scan.log.slice(-40)};
   const vv=$('scVideo');if(scan.on&&vv.videoWidth){grab.width=vv.videoWidth;grab.height=vv.videoHeight;grab.getContext('2d').drawImage(vv,0,0);}
   repJson=JSON.stringify(rep);
   const d=new Date(),st=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join('');
