@@ -105,6 +105,11 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
 .row .meta .sc{color:light-dark(#7a6400,#ffd60a);font-weight:600;font-style:normal}
 .extra{background:var(--warnbg);border-radius:14px;padding:10px 14px;margin-bottom:8px;font-size:14px}
 /* scanmodus */
+.feedbox{position:relative}
+.bccard{position:absolute;inset:0;background:#2f3237;border:2px solid var(--hi);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+.bccard.no{border-color:var(--warn)}
+.bccard .t{flex-shrink:0;font-weight:600;font-size:16px;line-height:1.2;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.bccard .s{font-size:14px;color:#c9cbcf}
+.bccard .b{display:flex;gap:8px}.bccard .b button{flex:1;min-height:52px;border-radius:12px;border:1px solid #4a4e55;background:#1f2124;color:#fff;font-weight:700;font-size:17px}.bccard .b button.main{background:var(--hi);color:var(--hiink);border-color:var(--hi)}.bccard .b button.x{flex:0 0 52px}
 #vScan{position:fixed;inset:0;z-index:30;background:#000;color:#fff;display:flex;flex-direction:column}
 #vScan .top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#22252a}
 #vScan .top h3{margin:0;font:700 22px "Barlow Condensed",sans-serif}
@@ -203,7 +208,7 @@ dialog .acts{display:grid;gap:8px;margin-top:16px}
   <div class="top"><h3>Scannen</h3><span class="tot">totaal <b id="scCount">0</b></span></div>
   <div class="cam"><video id="scVideo" playsinline muted autoplay></video><canvas id="scBoxes"></canvas><div class="sesbadge" id="scSes"><b id="scSesN">0</b><span id="scSesL">doos 1</span></div><button class="nextbox" id="scNext">Next<br>box</button><div class="hint" id="scHint">Camera starten…</div><button class="zoombtn" id="scZoom" hidden>Zoom 1×</button><button class="zoombtn" id="scCam" style="right:auto;left:12px" hidden>Camera</button></div>
   <div class="scanpanel">
-    <ul class="feed" id="scFeed"></ul>
+    <div class="feedbox"><ul class="feed" id="scFeed"></ul><div class="bccard" id="scBc" hidden></div></div>
     <div class="scanacts">
       <label class="btn" style="display:grid;place-items:center">Foto (scherper)<input type="file" id="scPhoto" accept="image/*" capture="environment" hidden></label>
       <button class="btn main" id="scDone">Klaar</button>
@@ -421,12 +426,12 @@ function loadZX(){
   if(window.ZXingWASM)return Promise.resolve();
   return zxLoad=zxLoad||new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=ZX_URL;sc.onload=ok;sc.onerror=()=>{zxLoad=null;no(new Error('De scanner kon niet laden. Controleer je internetverbinding.'));};document.head.appendChild(sc);});
 }
-const ZX_OPT={formats:['DataMatrix'],maxNumberOfSymbols:80,tryHarder:true,tryRotate:true,tryInvert:true,tryDownscale:false};
+const ZX_OPT={formats:['DataMatrix','EAN13','EAN8','UPCA'],maxNumberOfSymbols:80,tryHarder:true,tryRotate:true,tryInvert:true,tryDownscale:false};
 async function decode(imgData){
   const res=await ZXingWASM.readBarcodes(imgData,ZX_OPT);
   return res.filter(r=>r.isValid&&r.text);
 }
-let scan={cams:null,focusApplied:'',on:false,stream:null,timer:0,frames:0,ms:0,found:0,feed:[],busy:false,log:[],raw:[],seen:new Set(),grabM:null,grabT:{},zoneHits:{},zoom:1};
+let scan={cams:null,focusApplied:'',on:false,stream:null,timer:0,frames:0,ms:0,found:0,feed:[],busy:false,log:[],raw:[],seen:new Set(),bc:new Map(),bcNu:null,bcHtml:'',grabM:null,grabT:{},zoneHits:{},zoom:1};
 let audioCtx=null;
 function beep(ok){
   try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();
@@ -438,10 +443,57 @@ function scCountUpdate(pulse){$('scCount').textContent=Object.keys(cur.scans||{}
   if(pulse){const b=$('scSes');b.classList.remove('pulse');void b.offsetWidth;b.classList.add('pulse');}}
 function feedPush(cls,txt){scan.feed.unshift({cls,txt});scan.feed=scan.feed.slice(0,4);$('scFeed').innerHTML=scan.feed.map(f=>`<li class="${f.cls}">${esc(f.txt)}</li>`).join('');}
 function rawLog(r,c){const t=String(r.text);if(scan.raw.some(x=>x.tekst===t))return;if(scan.raw.length>=25)return;
-  scan.raw.push({tekst:t.replace(/\x1d/g,'<GS>'),formaat:r.format||'',herkend:c?(c.alt?'EAN in tekst':'GS1'):'nee',ean:c?c.g:null});}
-function handleResults(res){
+  scan.raw.push({tekst:t.replace(/\x1d/g,'<GS>'),formaat:r.format||'',herkend:c?(c.bar?(c.op?'streepjescode, op factuur':'streepjescode, niet op factuur'):c.alt?'EAN in tekst':'GS1'):'nee',ean:c?c.g:null});}
+/* ---------- gewone streepjescodes (EAN) ----------
+   Een streepjescode heeft geen serienummer: elke slof van hetzelfde product heeft dezelfde code.
+   De camera kan dus niet weten of het een nieuwe slof is. Daarom telt de app hier nooit vanzelf:
+   er verschijnt een kaartje met het product en de gebruiker tikt "+1" of "Alle x".
+   Tegen foute lezingen: pas tonen na 2 keer dezelfde code (bij een foto 1 keer). */
+const isBar=r=>/^(EAN|UPC)/i.test(r.format||'');
+const bcRows=g=>cur.rows.filter(r=>gkey(r.ean)===g);
+const hasSerial=g=>Object.entries(cur.scans||{}).some(([k,v])=>v===g&&!k.startsWith('bc|'));
+function bcInfo(g){const rows=bcRows(g);return {rows,naam:rows.length?rows[0].omschrijving:knownName(g),moet:rows.reduce((a,r)=>a+(+r.aantal||0),0),sc:rows.reduce((a,r)=>a+(r.sc||0),0),hand:rows.length>0&&rows.every(r=>r.st&&!r.sc)};}
+function bcSeen(r,foto){
+  const g=gkey(r.text),now=performance.now();let b=scan.bc.get(g);
+  if(!b){b={g,n:0,dicht:false};scan.bc.set(g,b);}
+  b.n++;b.t=now;b.tot=Math.max(b.tot||0,now+(foto?20000:8000));if(foto)b.n=Math.max(b.n,2);
+  if(b.n===2&&!b.dicht&&!hasSerial(g))beep(bcRows(g).length>0);
+  return g;
+}
+function bcTick(){
+  const now=performance.now();
+  scan.bc.forEach((b,g)=>{if(b.dicht?now-b.t>4000:now>b.tot)scan.bc.delete(g);});
+  const l=[...scan.bc.values()].filter(b=>b.n>=2&&!b.dicht&&!hasSerial(b.g));
+  // wat op de factuur staat eerst; het kaartje dat al open staat blijft staan zodat de knoppen niet verspringen
+  const b=l.find(x=>x.g===scan.bcNu)||l.find(x=>bcRows(x.g).length)||l[0],el=$('scBc');
+  scan.bcNu=b?b.g:null;
+  if(!b){el.hidden=true;scan.bcHtml='';return;}
+  const i=bcInfo(b.g),rest=i.moet-i.sc;let h;
+  if(!i.rows.length)h=`<div class="t">Niet op deze factuur${i.naam?': '+esc(i.naam):''}</div><div class="s">Streepjescode ${esc(b.g)}. Vink het product met de hand af in de lijst.</div><div class="b"><button data-b="x">Sluiten</button></div>`;
+  else if(i.hand)h=`<div class="t">${esc(i.naam)}</div><div class="s">Al met de hand afgevinkt (${i.moet} op de factuur)</div><div class="b"><button data-b="x">Sluiten</button></div>`;
+  else h=`<div class="t">${esc(i.naam)}</div><div class="s">Streepjescode · geteld ${i.sc} van ${i.moet}</div><div class="b"><button data-b="1" class="${rest===1?'main':''}">+1</button>${rest>1?`<button data-b="a" class="main">Alle ${rest}${i.sc?' resterende':''}</button>`:''}<button data-b="x" class="x" aria-label="Sluiten">✕</button></div>`;
+  el.className='bccard'+(i.rows.length?'':' no');
+  if(h!==scan.bcHtml){el.innerHTML=h;scan.bcHtml=h;}
+  el.hidden=false;
+}
+$('scBc').addEventListener('click',e=>{
+  const k=e.target.closest('button'),b=scan.bc.get(scan.bcNu);if(!k||!b)return;
+  const sluit=()=>{b.dicht=true;b.t=performance.now();bcTick();};
+  if(k.dataset.b==='x'){sluit();return;}
+  const i=bcInfo(b.g),n=k.dataset.b==='a'?Math.max(0,i.moet-i.sc):1;
+  for(let j=0;j<n;j++){scan.bcId=(scan.bcId||0)+1;addScan({g:b.g,key:'bc|'+b.g+'|'+Date.now()+'|'+scan.bcId});}
+  const na=bcInfo(b.g),full=na.sc===na.moet,over=na.sc>na.moet;
+  feedPush(full?'full ok':'ok',(over?'⚠ te veel: ':full?'✔ ':'')+na.naam+' — '+na.sc+'/'+na.moet);beep(!over);
+  b.tot=performance.now()+20000;telBij(n);if(full||over)sluit();else bcTick();
+});
+function telBij(n){
+  scan.found+=n;scan.boxN=(scan.boxN||0)+n;saveDraft();scCountUpdate(true);
+  if(scan.boxExp&&scan.boxN===scan.boxExp){feedPush('full ok','✔ Doos '+scan.box+' compleet: '+scan.boxN+' van '+scan.boxExp+' – tik op Next box');try{navigator.vibrate&&navigator.vibrate([80,60,80]);}catch(e){}}
+}
+function handleResults(res,foto){
   let nieuw=0;const marks=[];
   res.forEach(r=>{
+    if(isBar(r)){const g=bcSeen(r,foto),op=bcRows(g).length>0;rawLog(r,{g,bar:true,op});marks.push({p:r.position,col:op?'#ffd60a':'#e8590c'});return;}
     const c=parseCode(r.text);rawLog(r,c);
     if(!c){marks.push({p:r.position,col:'#888'});if(!scan.seen.has('?'+r.text)){scan.seen.add('?'+r.text);feedPush('bad','Code niet herkend (niet op factuur gevonden) – vink met de hand af');beep(false);}return;}
     const a=addScan(c);
@@ -454,7 +506,8 @@ function handleResults(res){
     else{const row=a.row,full=row.sc===row.aantal,over=row.sc>row.aantal;
       feedPush(full?'full ok':'ok',(over?'⚠ te veel: ':full?'✔ ':'')+row.omschrijving+' — '+row.sc+'/'+row.aantal);beep(!over);}
   });
-  if(nieuw){scan.found+=nieuw;scan.boxN=(scan.boxN||0)+nieuw;saveDraft();scCountUpdate(true);if(scan.boxExp&&scan.boxN===scan.boxExp){feedPush('full ok','✔ Doos '+scan.box+' compleet: '+scan.boxN+' van '+scan.boxExp+' – tik op Next box');try{navigator.vibrate&&navigator.vibrate([80,60,80]);}catch(e){}}}
+  if(nieuw)telBij(nieuw);
+  bcTick();
   return {marks,nieuw};
 }
 function drawMarks(marks,w,h){
@@ -510,11 +563,12 @@ async function scanLoop(){
     try{
       const W=v.videoWidth,H=v.videoHeight;
       // sneller: rechtstreeks het gewenste stuk uit de video halen, niet eerst het hele 4K-beeld kopiëren
-      const zones=zonesFor(W,H),z=zones[scan.frames%zones.length];
+      const zones=zonesFor(W,H),z=zones.find(q=>q.n===scan.nogEens)||zones[scan.frames%zones.length];scan.nogEens=null;
       const k=z.n==='heel'?Math.min(1,1920/Math.max(W,H)):zoomK(z.sw,z.sh,1800);
       const t0=performance.now();const res=await decodeRegion(v,z.sx,z.sy,z.sw,z.sh,k);const ms=performance.now()-t0;
       scan.ms+=ms;scan.frames++;scan.res=W+'×'+H;scan.zoneHits[z.n]=(scan.zoneHits[z.n]||0)+res.length;
       const {marks,nieuw}=handleResults(res);
+      if(res.some(r=>isBar(r)&&(scan.bc.get(gkey(r.text))||{}).n===1))scan.nogEens=z.n;
       logFrame({t:Math.round(performance.now()),W,H,zone:z.n,k:+k.toFixed(2),codes:res.length,nieuw,ms:Math.round(ms),grabMs:Math.round(scan.lastGrabMs||0),m:scan.lastGrabM});
       if(res.length||!scan.markAge||++scan.markAge>4){drawMarks(marks,W,H);scan.markAge=res.length?1:0;}
       diag(res.length+' codes ('+z.n+')');
@@ -572,7 +626,7 @@ async function startRetry(id){
   }
 }
 async function openScan(){
-  scan.feed=[];scan.seen=new Set();$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.box=1;scan.boxN=0;scan.boxExp=0;scan.boxes=[];scan.res='';scan.log=[];scan.zoneHits={};scan.zoom=1;scan.caps=null;scan.settings=null;scan.track=null;
+  scan.feed=[];scan.seen=new Set();scan.bc=new Map();scan.bcNu=null;scan.bcHtml='';$('scBc').hidden=true;$('scFeed').innerHTML='';scan.frames=0;scan.ms=0;scan.found=0;scan.box=1;scan.boxN=0;scan.boxExp=0;scan.boxes=[];scan.res='';scan.log=[];scan.zoneHits={};scan.zoom=1;scan.caps=null;scan.settings=null;scan.track=null;
   $('vScan').hidden=false;$('scZoom').hidden=true;$('scCam').hidden=true;scCountUpdate();$('scHint').hidden=false;$('scHint').textContent='Camera starten…';diag('');
   $('scBoxes').getContext('2d').clearRect(0,0,9999,9999);
   try{await loadZX();}catch(e){$('scHint').textContent=e.message;return;}
@@ -635,7 +689,7 @@ $('scPhoto').addEventListener('change',async e=>{
     const gx=grab.getContext('2d',{willReadFrequently:true});gx.drawImage(bmp,0,0,w,h);
     const t0=performance.now();
     const {res,per}=await readPhoto(grab,w,h,(i,n)=>{$('scHint').textContent='Foto lezen… '+i+'/'+n;});
-    const {marks,nieuw}=handleResults(res);
+    const {marks,nieuw}=handleResults(res,true);
     $('scVideo').srcObject=null;drawMarks(marks,w,h);
     const cx=$('scBoxes').getContext('2d');cx.globalCompositeOperation='destination-over';cx.drawImage(grab,0,0);cx.globalCompositeOperation='source-over';
     $('scHint').hidden=true;
@@ -650,7 +704,7 @@ $('scPhoto').addEventListener('change',async e=>{
 /* Diagnoserapport: echte gegevens + het laatste beeld, om te delen */
 let repFiles=[],repJson='';
 async function buildReport(){
-  const rep={app:'ordertelling-test-v5',tijd:new Date().toISOString(),browser:navigator.userAgent,scherm:innerWidth+'×'+innerHeight+' @'+devicePixelRatio,
+  const rep={app:'ordertelling-test',versie:'v7',tijd:new Date().toISOString(),browser:navigator.userAgent,scherm:innerWidth+'×'+innerHeight+' @'+devicePixelRatio,
     camera:{gekozen:scan.track&&scan.track.label,scherpstellen:scan.focusApplied,alleCameras:scan.cams||null,instellingen:scan.settings,mogelijkheden:scan.caps,zoom:scan.zoom},
     beelden:scan.frames,msPerBeeld:scan.frames?Math.round(scan.ms/scan.frames):null,codesPerDeel:scan.zoneHits,gescandDezeScan:scan.found,dozen:(scan.boxes||[]).concat([{doos:scan.box,sloffen:scan.boxN,verwacht:scan.boxExp||null,bezig:true}]),gescandTotaal:Object.keys(cur&&cur.scans||{}).length,
     laatsteFoto:scan.lastPhoto||null,gelezenCodes:scan.raw,ophaalMethode:scan.grabM,ophaalTijden:scan.grabT,log:scan.log.slice(-40)};
@@ -686,7 +740,7 @@ $('repShareImg').onclick=async()=>{
 };
 $('repClose').onclick=()=>$('dRep').close();
 $('scReport').onclick=shareReport;
-window.__ot={parseCode,addScan,handleResults,decode,loadZX,readPhoto,zonesFor,get scan(){return scan;},get cur(){return cur;}};
+window.__ot={bcTick,parseCode,addScan,handleResults,decode,loadZX,readPhoto,zonesFor,get scan(){return scan;},get cur(){return cur;}};
 
 /* ---------- opgeslagen tellingen ---------- */
 const fmtTime=ms=>new Date(ms).toLocaleString('nl-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
